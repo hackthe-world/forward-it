@@ -1,0 +1,16 @@
+[Unit]
+Description=Forward It relay
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=forward-it
+StateDirectory=forward-it
+StateDirectoryMode=0700
+ExecStart=/opt/forward-it/forward-it relay run --dir /var/lib/forward-it/relay
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
