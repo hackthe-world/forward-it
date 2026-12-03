@@ -25,6 +25,7 @@ import (
 const (
 	pairingFile  = "pairing.json"
 	agentFile    = "agent.json"
+	controlFile  = "control.json"
 	forwardsFile = "forwards.json"
 	relayFile    = "frps.json"
 	engineFile   = "frpc.json"
@@ -47,9 +48,10 @@ type pairing struct {
 }
 
 type agentSettings struct {
-	Relay    pairing `json:"relay"`
-	UIPort   int     `json:"uiPort"`
-	Password string  `json:"password"`
+	Relay          pairing     `json:"relay"`
+	LegacyPort     int         `json:"uiPort,omitempty"`
+	LegacyPassword string      `json:"password,omitempty"`
+	Clerk          *clerkOwner `json:"clerk,omitempty"`
 }
 
 type forward struct {
@@ -141,9 +143,6 @@ func (p pairing) validate() error {
 }
 
 func (s agentSettings) validate() error {
-	if !validPublicPort(s.UIPort) || !credential.MatchString(s.Password) {
-		return errors.New("invalid local UI settings")
-	}
 	return s.Relay.validate()
 }
 

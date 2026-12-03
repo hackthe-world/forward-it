@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Forward It
+Comment=Manage TCP and UDP forwards through your VPS
+Exec=/opt/forward-it/forward-it
+Icon=network-server
+Terminal=false
+Type=Application
+Categories=Network;
+StartupWMClass=space.inds.ForwardIt

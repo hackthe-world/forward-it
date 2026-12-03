@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"crypto/subtle"
-	"embed"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,19 +15,24 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
 
-//go:embed ui/*
-var ui embed.FS
+type controlInfo struct {
+	Address     string `json:"address"`
+	Token       string `json:"token"`
+	Certificate string `json:"certificate"`
+}
 
 type agent struct {
 	settings agentSettings
 	path     string
 	admin    string
 	password string
-	uiHost   string
+	control  controlInfo
+	clerk    clerkAccess
 	client   *http.Client
 
 	mu      sync.Mutex
@@ -73,12 +78,30 @@ func runAgent(ctx context.Context, dir string) error {
 	if err := validateRules(config.Proxies, settings.Relay.Ports); err != nil {
 		return err
 	}
-	host := net.JoinHostPort("127.0.0.1", strconv.Itoa(settings.UIPort))
-	local, err := net.Listen("tcp4", host)
+	local, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
-		return fmt.Errorf("start local UI: %w", err)
+		return fmt.Errorf("start desktop control: %w", err)
 	}
 	defer local.Close()
+
+	token, err := randomCredential()
+	if err != nil {
+		return err
+	}
+	certPEM, keyPEM, err := newCertificate("127.0.0.1")
+	if err != nil {
+		return err
+	}
+	cert, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		return err
+	}
+	control := controlInfo{Address: local.Addr().String(), Token: token, Certificate: string(certPEM)}
+	controlPath := filepath.Join(dir, controlFile)
+	if err := writeJSON(controlPath, control); err != nil {
+		return err
+	}
+	defer os.Remove(controlPath)
 
 	adminPort, err := freeAdminPort()
 	if err != nil {
@@ -102,7 +125,7 @@ func runAgent(ctx context.Context, dir string) error {
 		rules:    config.Proxies,
 		admin:    fmt.Sprintf("http://127.0.0.1:%d", adminPort),
 		password: password,
-		uiHost:   host,
+		control:  control,
 		client: &http.Client{
 			Timeout:   2 * time.Second,
 			Transport: &http.Transport{DisableKeepAlives: true},
@@ -113,15 +136,15 @@ func runAgent(ctx context.Context, dir string) error {
 	}
 	server := &http.Server{
 		Handler:           a.handler(),
+		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}},
 		ReadHeaderTimeout: 3 * time.Second,
 		ReadTimeout:       5 * time.Second,
 		WriteTimeout:      10 * time.Second,
 		IdleTimeout:       30 * time.Second,
 		MaxHeaderBytes:    8 << 10,
 	}
-	fmt.Printf("Local UI: http://%s\n", host)
 	serverDone := make(chan error, 1)
-	go func() { serverDone <- server.Serve(local) }()
+	go func() { serverDone <- server.ServeTLS(local, "", "") }()
 	go a.retryReload(ctx)
 
 	select {
@@ -232,25 +255,17 @@ func validateRules(rules []forward, ports portRange) error {
 
 func (a *agent) handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", asset("index.html", "text/html; charset=utf-8"))
-	mux.HandleFunc("GET /app.css", asset("app.css", "text/css; charset=utf-8"))
-	mux.HandleFunc("GET /app.js", asset("app.js", "text/javascript; charset=utf-8"))
 	mux.HandleFunc("GET /api/status", a.status)
 	mux.HandleFunc("POST /api/forwards", a.add)
 	mux.HandleFunc("DELETE /api/forwards/{name}", a.remove)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Referrer-Policy", "no-referrer")
-		if r.Host != a.uiHost || (r.Header.Get("Origin") != "" && r.Header.Get("Origin") != "http://"+a.uiHost) {
+		if r.Host != a.control.Address || r.Header.Get("Origin") != "" {
 			http.Error(w, "Invalid origin", http.StatusForbidden)
 			return
 		}
-		user, password, ok := r.BasicAuth()
-		if !ok || user != uiUser || subtle.ConstantTimeCompare([]byte(password), []byte(a.settings.Password)) != 1 {
-			w.Header().Set("WWW-Authenticate", `Basic realm="Forward It", charset="UTF-8"`)
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Forward-It-Token")), []byte(a.control.Token)) != 1 {
 			http.Error(w, "Authentication required", http.StatusUnauthorized)
 			return
 		}
@@ -258,20 +273,13 @@ func (a *agent) handler() http.Handler {
 			http.Error(w, "Missing Forward It request header", http.StatusForbidden)
 			return
 		}
-		mux.ServeHTTP(w, r)
-	})
-}
-
-func asset(name, contentType string) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) {
-		data, err := ui.ReadFile("ui/" + name)
-		if err != nil {
-			http.Error(w, "Asset not found", http.StatusNotFound)
+		idToken, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if err := a.clerk.verify(r.Context(), a.settings.Clerk, idToken); err != nil {
+			respondError(w, http.StatusUnauthorized, err)
 			return
 		}
-		w.Header().Set("Content-Type", contentType)
-		_, _ = w.Write(data)
-	}
+		mux.ServeHTTP(w, r)
+	})
 }
 
 func (a *agent) status(w http.ResponseWriter, r *http.Request) {
