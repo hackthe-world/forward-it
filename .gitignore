@@ -1,4 +1,4 @@
-/cli/target/
+/desktop/target/
 /dist/
 /agent-data/
 /relay-data/
@@ -7,3 +7,4 @@
 **/agent.json
 **/frpc.json
 **/frps.json
+**/control.json

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -15,9 +16,14 @@ import (
 	"time"
 )
 
-const defaultUIPort = 7440
-
 func main() {
+	if handled, err := platformService(os.Args[1:]); handled {
+		if err != nil {
+			log.Print(err)
+			os.Exit(1)
+		}
+		return
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if err := run(ctx, os.Args[1:]); err != nil {
@@ -28,7 +34,7 @@ func main() {
 
 func run(ctx context.Context, args []string) error {
 	if len(args) < 2 {
-		return errors.New("expected relay init/run or agent init/run/password")
+		return errors.New("expected relay init/run or agent init/run")
 	}
 	flags := flag.NewFlagSet(args[0]+" "+args[1], flag.ContinueOnError)
 	dir := flags.String("dir", "", "state directory (default ./"+args[0]+"-data)")
@@ -59,23 +65,47 @@ func run(ctx context.Context, args []string) error {
 		}
 	case "agent init":
 		pairFile := flags.String("pairing", "", "private relay pairing file")
-		port := flags.Int("ui-port", defaultUIPort, "local UI port")
-		action = func(dir string) error { return initAgent(dir, *pairFile, *port) }
+		action = func(dir string) error {
+			owner, err := verifiedOwner(ctx, os.Stdin)
+			if err != nil {
+				return err
+			}
+			return initAgent(dir, *pairFile, owner)
+		}
+	case "agent enroll":
+		action = func(dir string) error {
+			owner, err := verifiedOwner(ctx, os.Stdin)
+			if err != nil {
+				return err
+			}
+			return withStateLock(dir, func() error {
+				path := filepath.Join(dir, agentFile)
+				var settings agentSettings
+				if err := readJSON(path, &settings); err != nil {
+					return err
+				}
+				if settings.Clerk != nil {
+					return errors.New("this agent already has a Clerk owner")
+				}
+				settings.Clerk = owner
+				settings.LegacyPort = 0
+				settings.LegacyPassword = ""
+				return writeJSON(path, settings)
+			})
+		}
+	case "desktop login":
+		discovery := flags.String("discovery", "", "Clerk discovery URL")
+		client := flags.String("client-id", "", "Clerk OAuth client ID")
+		action = func(_ string) error { return loginClerk(ctx, clerkConfig{*discovery, *client}, os.Stdout) }
+	case "desktop request":
+		method := flags.String("method", "", "desktop request")
+		action = func(dir string) error { return desktopRequest(ctx, dir, *method, os.Stdin, os.Stdout) }
 	case "agent run":
 		action = func(dir string) error {
 			return withStateLock(dir, func() error { return runAgent(ctx, dir) })
 		}
-	case "agent password":
-		action = func(dir string) error {
-			var settings agentSettings
-			if err := readJSON(filepath.Join(dir, agentFile), &settings); err != nil {
-				return err
-			}
-			fmt.Println(settings.Password)
-			return nil
-		}
 	default:
-		return errors.New("expected relay init/run or agent init/run/password")
+		return errors.New("expected relay init/run or agent init/run")
 	}
 	if err := flags.Parse(args[2:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -151,24 +181,18 @@ func initRelay(dir, host, bind string, port int, ports string) error {
 	return err
 }
 
-func initAgent(dir, file string, port int) error {
+func initAgent(dir, file string, owner *clerkOwner) error {
 	if file == "" {
 		return errors.New("agent init requires -pairing")
 	}
-	var settings agentSettings
+	settings := agentSettings{Clerk: owner}
 	if err := readJSON(file, &settings.Relay); err != nil {
 		return err
 	}
-	password, err := randomCredential()
-	if err != nil {
-		return err
-	}
-	settings.UIPort = port
-	settings.Password = password
 	if err := settings.validate(); err != nil {
 		return err
 	}
-	err = initDirectory(dir, func() error {
+	err := initDirectory(dir, func() error {
 		if err := writePrivate(filepath.Join(dir, certFile), []byte(settings.Relay.Certificate)); err != nil {
 			return err
 		}
@@ -178,7 +202,7 @@ func initAgent(dir, file string, port int) error {
 		return writeJSON(filepath.Join(dir, forwardsFile), forwardConfig{Proxies: []forward{}})
 	})
 	if err == nil {
-		fmt.Printf("Agent paired with %s\nLocal UI: http://127.0.0.1:%d\n", settings.Relay.endpoint(settings.Relay.TunnelPort), port)
+		fmt.Printf("Agent paired with %s\n", settings.Relay.endpoint(settings.Relay.TunnelPort))
 	}
 	return err
 }
@@ -189,7 +213,7 @@ func withStateLock(dir string, action func() error) error {
 		return err
 	}
 	defer file.Close()
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := lockState(file); err != nil {
 		return fmt.Errorf("lock %s: %w", dir, err)
 	}
 	return action()
@@ -200,18 +224,24 @@ func startEngine(ctx context.Context, name, dir, config string) (<-chan error, e
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(path), name), "-c", config)
+	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(path), engineName(name)), "-c", config)
 	cmd.Dir = dir
-	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
-	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	cmd.Stdout, cmd.Stderr = log.Writer(), log.Writer()
+	configureChild(cmd)
 	cmd.WaitDelay = 4 * time.Second
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start %s: %w", name, err)
 	}
+	release, err := trackChild(cmd)
+	if err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil, fmt.Errorf("track %s: %w", name, err)
+	}
 	done := make(chan error, 1)
 	go func() {
 		err := cmd.Wait()
+		release()
 		if ctx.Err() != nil {
 			done <- nil
 		} else if err == nil {

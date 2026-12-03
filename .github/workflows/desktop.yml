@@ -1,0 +1,60 @@
+name: Desktop packages
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - 'cmd/**'
+      - 'packaging/**'
+      - 'scripts/**'
+      - 'go.*'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: rustup update stable
+      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libgl-dev libegl-dev
+      - run: go test ./...
+      - run: scripts/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forward-it-linux-${{ matrix.arch }}
+          path: dist/*
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: rustup update stable
+      - run: go test ./...
+      - run: |
+          if (!(Test-Path (Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'))) {
+            choco install nsis -y --no-progress
+          }
+          ./scripts/package-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forward-it-windows-x64
+          path: dist/Forward-It-Windows-x64.exe
