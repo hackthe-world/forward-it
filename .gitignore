@@ -1,0 +1,9 @@
+/cli/target/
+/dist/
+/agent-data/
+/relay-data/
+**/pairing.json
+**/relay.key
+**/agent.json
+**/frpc.json
+**/frps.json

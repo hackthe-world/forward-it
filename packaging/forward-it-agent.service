@@ -1,0 +1,11 @@
+[Unit]
+Description=Forward It agent
+
+[Service]
+ExecStart=%h/.local/lib/forward-it/forward-it agent run --dir %S/forward-it/agent
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
