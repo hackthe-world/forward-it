@@ -28,14 +28,17 @@ try {
 
     function Read-Control {
         $controlPath = Join-Path $agent 'control.json'
+        $inputPath = Join-Path $env:RUNNER_TEMP 'forward-it-control-request.json'
+        $errorPath = Join-Path $env:RUNNER_TEMP 'forward-it-control-error.log'
+        '{"idToken":""}' | Set-Content $inputPath -Encoding utf8NoBOM
         for ($attempt = 0; $attempt -lt 30; $attempt++) {
             if (Test-Path $controlPath) {
                 $control = Get-Content $controlPath -Raw | ConvertFrom-Json
-                try {
-                    $status = Invoke-WebRequest "https://$($control.address)/api/status" -Headers @{ 'X-Forward-It-Token' = $control.token } -SkipCertificateCheck -SkipHttpErrorCheck -TimeoutSec 2
-                    if ($status.StatusCode -eq 401) { return $control }
-                } catch {
-                    # The control file is written before the TLS listener starts serving.
+                $args = "desktop request --dir `"$agent`" --method status"
+                $process = Start-Process -FilePath $daemon -ArgumentList $args -Wait -PassThru `
+                    -RedirectStandardInput $inputPath -RedirectStandardError $errorPath
+                if ($process.ExitCode -eq 1 -and (Get-Content $errorPath -Raw) -match 'Sign in with Clerk to manage this agent') {
+                    return $control
                 }
             }
             Start-Sleep -Milliseconds 500
