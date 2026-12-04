@@ -93,9 +93,9 @@ func manageService(action, dir string) error {
 		if err := checkAgentDirectory(dir); err != nil {
 			return err
 		}
-		path, err := os.Executable()
-		if err != nil {
-			return err
+		path, pathErr := os.Executable()
+		if pathErr != nil {
+			return pathErr
 		}
 		service, err = manager.CreateService(serviceName, path, mgr.Config{
 			DisplayName:      "Forward It Agent",
@@ -119,15 +119,21 @@ func manageService(action, dir string) error {
 		if err := verifyOperator(service, dir); err != nil {
 			return err
 		}
-		if installed {
-			if err := grantServiceAccess(dir); err != nil {
-				return errors.Join(err, service.Delete())
+		if err := grantServiceAccess(dir); err != nil {
+			if installed {
+				err = errors.Join(err, service.Delete())
 			}
-			if err := service.SetRecoveryActions([]mgr.RecoveryAction{{Type: mgr.ServiceRestart, Delay: 3 * time.Second}}, 300); err != nil {
-				return errors.Join(err, service.Delete())
-			}
+			return err
 		}
-		return startService(service)
+		if err := service.SetRecoveryActions([]mgr.RecoveryAction{{Type: mgr.ServiceRestart, Delay: 3 * time.Second}}, 300); err != nil {
+			if installed {
+				err = errors.Join(err, service.Delete())
+			}
+			return fmt.Errorf("configure Windows service recovery: %w", err)
+		}
+		if err := startService(service); err != nil {
+			return fmt.Errorf("start Windows service: %w", err)
+		}
 	case "service-stop":
 		if err := verifyOperator(service, dir); err != nil {
 			return err
