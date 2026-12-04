@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Forward TCP and UDP traffic to your home server through a VPS you control. Native Forward It apps for Linux and Windows.">
+  <link rel="stylesheet" href="/style.css">
+  <title>Forward It — Share a server from home</title>
+</head>
+<body>
+  <header class="nav wrap">
+    <a class="brand" href="/">Forward<span> It</span></a>
+    <nav><a href="#setup">How it works</a><a class="button secondary" href="https://dash.forwardit.hackthe.world">Cloud dashboard</a></nav>
+  </header>
+  <main>
+    <section class="hero wrap">
+      <div>
+        <h1>Share a server<br>from <em>home.</em></h1>
+        <p class="lead">Make a game server or local service reachable through a VPS you control. Your router can stay as it is.</p>
+        <a class="button primary" href="#setup">See how it works <span aria-hidden="true">↓</span></a>
+      </div>
+      <figure class="path" aria-label="Traffic travels from remote clients through your VPS to your machine.">
+        <div class="node"><div><strong>Players and clients</strong><small>Connect to a public address</small></div></div>
+        <div class="pathline"><span>TCP / UDP</span></div>
+        <div class="node relay"><div><strong>Your VPS relay</strong><small>Receives traffic on public IPv4 and IPv6</small></div></div>
+        <div class="pathline"><span>Encrypted tunnel</span></div>
+        <div class="node"><div><strong>Your machine</strong><small>Runs Forward It on Linux or Windows</small></div></div>
+      </figure>
+    </section>
+    <section id="setup" class="setup wrap">
+      <h2>Put your VPS to work.</h2>
+      <div class="steps">
+        <article><h3>Set up your relay</h3><p>Export the relay configuration from the desktop app and run it on your Linux VPS.</p></article>
+        <article><h3>Pair your machine</h3><p>Import the pairing file and start the background service. Forwards keep running when you close the app.</p></article>
+        <article><h3>Share an address</h3><p>Choose a local port, TCP or UDP, and a public port. Copy the relay address for people to connect.</p></article>
+      </div>
+    </section>
+    <section class="closing wrap"><div><h2>Self-hosting is free.</h2><p>You supply the VPS. Forward It handles the tunnel.</p></div><a class="button secondary" href="https://dash.forwardit.hackthe.world">Open cloud dashboard</a></section>
+  </main>
+  <footer class="wrap"><a class="brand" href="/">Forward<span> It</span></a><span>TCP and UDP forwarding for Linux and Windows</span></footer>
+</body>
+</html>

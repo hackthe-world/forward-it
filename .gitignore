@@ -8,3 +8,8 @@
 **/frpc.json
 **/frps.json
 **/control.json
+
+/web/node_modules/
+/web/dist/
+/web/.wrangler/
+/.wrangler/
