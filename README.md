@@ -27,6 +27,6 @@ The desktop uses a public Clerk OAuth application with only the `openid` scope. 
 
 ## Marketing site and cloud dashboard
 
-The [marketing site](https://forwardit.hackthe.world) and [cloud dashboard](https://dash.forwardit.hackthe.world) are deployed from `web/` through Cloudflare Workers. The dashboard uses Clerk for sign-in and stores relay names and addresses per account in D1. Relay pairing files and credentials stay in the desktop and relay setup.
+The [marketing site](https://forward-it.hackthe.world) and [cloud dashboard](https://dash.forward-it.hackthe.world) are deployed from `web/` through Cloudflare Workers. The dashboard uses Clerk for sign-in and stores relay names and addresses per account in D1. Relay pairing files and credentials stay in the desktop and relay setup.
 
 To build the web assets, run `bun install --frozen-lockfile` and `bun run build` from `web/`. The deployment configuration binds the dashboard database and the two custom domains.

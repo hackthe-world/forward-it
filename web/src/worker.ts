@@ -12,8 +12,10 @@ type Env = {
   };
 };
 
-const dashboard = "dash.forwardit.hackthe.world";
-const marketing = "forwardit.hackthe.world";
+const dashboard = "dash.forward-it.hackthe.world";
+const marketing = "forward-it.hackthe.world";
+const legacyMarketing = "forwardit.hackthe.world";
+const legacyDashboard = "dash.forwardit.hackthe.world";
 const issuer = "https://above-gelding-9749.clerk.accounts.dev";
 const jwks = createRemoteJWKSet(new URL("/.well-known/jwks.json", issuer));
 
@@ -104,8 +106,9 @@ async function relays(request: Request, url: URL, env: Env) {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    const isDashboard = url.hostname === dashboard || url.hostname === "localhost" || url.hostname === "127.0.0.1";
-    if (url.hostname !== marketing && !isDashboard) return new Response("Not found.", { status: 404 });
+    const isDashboard = [dashboard, legacyDashboard, "localhost", "127.0.0.1"].includes(url.hostname);
+    const isMarketing = url.hostname === marketing || url.hostname === legacyMarketing;
+    if (!isMarketing && !isDashboard) return new Response("Not found.", { status: 404 });
     if (url.pathname === "/health") return reply({ ok: true });
     if (url.pathname.startsWith("/api/")) {
       if (!isDashboard) return reply({ error: "Not found." }, 404);

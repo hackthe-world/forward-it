@@ -7,8 +7,11 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [
+    // Keep TLS for the old names. The private router handles their HTTPS redirects.
     { "pattern": "forwardit.hackthe.world", "custom_domain": true },
-    { "pattern": "dash.forwardit.hackthe.world", "custom_domain": true }
+    { "pattern": "dash.forwardit.hackthe.world", "custom_domain": true },
+    { "pattern": "forward-it.hackthe.world", "custom_domain": true },
+    { "pattern": "dash.forward-it.hackthe.world", "custom_domain": true }
   ],
   "assets": {
     "directory": "./dist",
