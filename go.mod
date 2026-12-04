@@ -1,4 +1,4 @@
-module github.com/inds-space/forward-it
+module github.com/hackthe-world/forward-it
 
 go 1.26.0
 

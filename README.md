@@ -4,7 +4,7 @@ Forward It exposes a TCP or UDP service through a VPS you control. Your machine 
 
 ## Desktop app
 
-Get the package for your system from [Desktop packages](https://github.com/inds-space/forward-it/actions/workflows/desktop.yml). Linux builds support x86_64 and ARM64 and require a graphical session with a systemd user manager. The Windows installer targets x64.
+Get the package for your system from [Desktop packages](https://github.com/hackthe-world/forward-it/actions/workflows/desktop.yml). Linux builds support x86_64 and ARM64 and require a graphical session with a systemd user manager. The Windows installer targets x64.
 
 1. Open **Forward It** from the application menu and select **Sign in with Clerk**. The app opens the system browser to complete sign-in.
 2. To provision a relay, open **Relay setup**, enter the VPS's public hostname and allowed ports, and export the relay files.
