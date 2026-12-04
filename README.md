@@ -9,7 +9,9 @@ Get the package for your system from [Desktop packages](https://github.com/hackt
 1. Open **Forward It** from the application menu and select **Sign in with Clerk**. The app opens the system browser to complete sign-in.
 2. To provision a relay, open **Relay setup**, enter the VPS's public hostname and allowed ports, and export the relay files.
 3. On the machine running the local service, open **Forwards**, import the relay's `pairing.json`, and start the background service. Windows prompts for administrator approval when registering the service.
-4. Add a TCP or UDP forward, then copy its public address. A **Listening** forward has registered with the relay. The target service must be listening on the configured local address.
+4. Add a TCP or UDP forward or start from a service preset, then copy its public address. A **Listening** forward has registered with the relay. The target service must be listening on the configured local address.
+
+In **Port forwards**, edit an existing rule, pause it to stop accepting public traffic, or resume it later. **Overview** shows service uptime, tunnel-engine readiness, and which ports the relay allows. Management for a self-hosted machine runs locally in its desktop app.
 
 On Linux the background service is enabled for the user's systemd session. On Windows it starts at boot under the Windows Service Control Manager. Closing the desktop app leaves forwards running. The first Clerk account to pair the agent controls its saved configuration.
 
@@ -27,6 +29,6 @@ The desktop uses a public Clerk OAuth application with only the `openid` scope. 
 
 ## Marketing site and cloud dashboard
 
-The [marketing site](https://forward-it.hackthe.world) and [cloud dashboard](https://dash.forward-it.hackthe.world) are deployed from `web/` through Cloudflare Workers. The dashboard uses Clerk for sign-in and stores relay names and addresses per account in D1. Relay pairing files and credentials stay in the desktop and relay setup.
+The [marketing site](https://forward-it.hackthe.world) and [cloud dashboard](https://dash.forward-it.hackthe.world) are deployed from `web/` through Cloudflare Workers. The dashboard includes a setup guide, preview downloads, and a searchable list of saved relays. It uses Clerk for sign-in and stores relay names and addresses per account in D1. Relay pairing files and credentials stay in the desktop and relay setup.
 
 To build the web assets, run `bun install --frozen-lockfile` and `bun run build` from `web/`. The deployment configuration binds the dashboard database and the two custom domains.
