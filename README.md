@@ -24,3 +24,9 @@ Configure the hostname's DNS A and AAAA records and permit the agent tunnel port
 The GitHub Actions workflow builds the native packages. On Linux, use Go 1.26+, Rust 1.95+, curl and archive tools, then run `scripts/package.sh`. On Windows use Go, Rust, PowerShell 7, and NSIS, then run `scripts/package-windows.ps1`.
 
 The desktop uses a public Clerk OAuth application with only the `openid` scope. Its exact browser callback is `http://127.0.0.1:48734/callback`. The shipped default is the Forward It development instance. A self-hosted operator can enter another public OAuth Client ID and Discovery URL before pairing. Enable PKCE and register that callback in Clerk. The desktop verifies the ID token before pairing and the Go service verifies the enrolled Clerk subject for every management request.
+
+## Marketing site and cloud dashboard
+
+The [marketing site](https://forwardit.hackthe.world) and [cloud dashboard](https://dash.forwardit.hackthe.world) are deployed from `web/` through Cloudflare Workers. The dashboard uses Clerk for sign-in and stores relay names and addresses per account in D1. Relay pairing files and credentials stay in the desktop and relay setup.
+
+To build the web assets, run `bun install --frozen-lockfile` and `bun run build` from `web/`. The deployment configuration binds the dashboard database and the two custom domains.

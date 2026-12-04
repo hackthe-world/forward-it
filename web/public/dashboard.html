@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="/style.css">
+  <title>Forward It Cloud</title>
+</head>
+<body class="dashboard">
+  <header class="nav wrap">
+    <a class="brand" href="https://forwardit.hackthe.world">Forward<span> It</span></a>
+    <nav><a href="https://forwardit.hackthe.world">Product</a><div id="account"></div></nav>
+  </header>
+  <main class="wrap dashboard-main">
+    <div class="dash-title"><h1>Cloud dashboard</h1><p>Keep track of your self-hosted relay addresses.</p></div>
+    <section id="signin" class="signin" aria-label="Sign in"><p>Loading sign-in…</p></section>
+    <section id="relays" hidden>
+      <div class="panel">
+        <h2>Saved relays</h2>
+        <p id="empty">No relays saved yet.</p>
+        <ul id="list"></ul>
+      </div>
+      <div class="panel">
+        <h2>Add a relay</h2>
+        <form id="add">
+          <label>Name <input name="name" maxlength="80" placeholder="Home lab" required></label>
+          <label>Hostname or IP <input name="host" maxlength="253" placeholder="relay.example.com" required></label>
+          <label>Tunnel port <input name="port" type="number" min="1024" max="65535" value="7000" required></label>
+          <button class="button primary" type="submit">Save relay</button>
+        </form>
+      </div>
+    </section>
+    <p id="message" role="status"></p>
+  </main>
+  <script type="module" src="/dashboard.js"></script>
+</body>
+</html>

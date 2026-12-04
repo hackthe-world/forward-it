@@ -1,0 +1,12 @@
+{
+  "name": "forward-it-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "mkdir -p dist && cp public/* dist/ && bun build src/dashboard.ts --target browser --minify --splitting --outdir dist",
+    "deploy": "bun run build && bunx wrangler@4.171.0 deploy"
+  },
+  "dependencies": {
+    "jose": "6.2.19"
+  }
+}
