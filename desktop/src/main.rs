@@ -283,11 +283,25 @@ impl Desktop {
 
     fn sign_in(&mut self, ui: &mut egui::Ui) {
         card().show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
             ui.heading("Sign in");
-            ui.label("Use Google, GitHub, or another sign-in method from your Clerk account.");
+            ui.label(
+                if self
+                    .agent
+                    .as_ref()
+                    .is_some_and(|settings| settings.clerk.is_some())
+                {
+                    "Use the account that paired this machine to manage its forwards."
+                } else {
+                    "Use your account to pair this machine and manage its port forwards."
+                },
+            );
             ui.add_space(10.0);
             if ui
-                .add_enabled(self.busy.is_none(), primary("Sign in with Clerk"))
+                .add_enabled(
+                    self.busy.is_none(),
+                    primary("Continue in browser").min_size(Vec2::new(172.0, 34.0)),
+                )
                 .clicked()
             {
                 let owner = self
@@ -300,6 +314,9 @@ impl Desktop {
                     "Complete sign-in in your browser…",
                 );
             }
+            ui.label(
+                RichText::new("Google, GitHub, or another Clerk sign-in method.").color(MUTED),
+            );
             if self
                 .agent
                 .as_ref()
@@ -408,8 +425,11 @@ fn main() -> eframe::Result {
             visuals.widgets.hovered.bg_fill = LINE;
             visuals.selection.bg_fill = Color32::from_rgb(49, 96, 99);
             cc.egui_ctx.set_visuals(visuals);
-            cc.egui_ctx
-                .style_mut(|style| style.spacing.item_spacing = Vec2::new(9.0, 8.0));
+            cc.egui_ctx.style_mut(|style| {
+                style.spacing.item_spacing = Vec2::new(10.0, 9.0);
+                style.spacing.interact_size.y = 27.0;
+                style.spacing.button_padding = Vec2::new(9.0, 5.0);
+            });
             Ok(Box::new(Desktop::new(&cc.egui_ctx)?))
         }),
     )

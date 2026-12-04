@@ -144,12 +144,7 @@ impl Desktop {
                             }));
                         }
                         let Some(session) = self.session.clone() else {
-                            heading(
-                                ui,
-                                "Forward It",
-                                "Forward ports through a relay you control.",
-                            );
-                            self.sign_in(ui);
+                            self.welcome(ui);
                             return;
                         };
                         match self.page {
@@ -171,6 +166,47 @@ impl Desktop {
             self.forward_modal(ctx, &session);
             self.remove_modal(ctx, &session);
         }
+    }
+
+    fn welcome(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(22.0);
+        ui.label(RichText::new("Forward It").color(ACCENT).strong());
+        heading(
+            ui,
+            "Share a local service",
+            "Give your game server or app a public address through a Linux VPS you control.",
+        );
+        ui.add_space(10.0);
+        ui.columns(2, |cols| {
+            self.sign_in(&mut cols[0]);
+            card().show(&mut cols[1], |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.heading("Set up your first forward");
+                for (title, description) in [
+                    (
+                        "Prepare a relay",
+                        "Export the relay files and install them on your VPS.",
+                    ),
+                    (
+                        "Pair this machine",
+                        "Import the pairing file on the machine hosting your service.",
+                    ),
+                    (
+                        "Share an address",
+                        "Choose a local target and a public port, then copy the endpoint.",
+                    ),
+                ] {
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(title).strong());
+                    ui.label(RichText::new(description).color(MUTED));
+                }
+                ui.add_space(4.0);
+                ui.hyperlink_to(
+                    "Read the setup guide ↗",
+                    "https://forward-it.hackthe.world/#setup",
+                );
+            });
+        });
     }
 
     fn overview(&mut self, ui: &mut egui::Ui, session: &Session) {
