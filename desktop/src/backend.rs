@@ -49,11 +49,14 @@ pub struct Session {
 }
 
 #[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Status {
     pub relay: String,
     pub ports: Ports,
     pub rules: Vec<Rule>,
     pub pending: bool,
+    pub engine_ready: bool,
+    pub uptime_seconds: u64,
 }
 
 #[derive(Clone, Deserialize)]
@@ -71,6 +74,9 @@ pub struct Rule {
     pub ip: String,
     #[serde(rename = "localPort")]
     pub local_port: u16,
+    #[serde(rename = "remotePort")]
+    pub public_port: u16,
+    pub enabled: Option<bool>,
     pub endpoint: String,
     pub status: String,
     pub error: Option<String>,
@@ -194,8 +200,7 @@ pub fn json_request(
     dir: &Path,
     method: &str,
     session: &Session,
-    key: &str,
-    data: Value,
+    mut data: Value,
 ) -> Result<Vec<u8>> {
     let args = [
         "desktop".into(),
@@ -205,9 +210,8 @@ pub fn json_request(
         "--method".into(),
         method.into(),
     ];
-    let mut input = json!({ "idToken": session.id_token });
-    input[key] = data;
-    daemon(&args, Some(input))
+    data["idToken"] = json!(session.id_token);
+    daemon(&args, Some(data))
 }
 
 pub fn status(dir: &Path, session: &Session) -> Result<Status> {
@@ -215,8 +219,7 @@ pub fn status(dir: &Path, session: &Session) -> Result<Status> {
         dir,
         "status",
         session,
-        "name",
-        json!(""),
+        json!({}),
     )?)?)
 }
 

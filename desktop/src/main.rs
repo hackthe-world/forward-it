@@ -2,6 +2,7 @@
 
 mod backend;
 mod platform;
+mod views;
 
 use std::{
     path::PathBuf,
@@ -11,7 +12,7 @@ use std::{
 };
 
 use backend::{AgentSettings, Clerk, Result, Session, Status};
-use eframe::egui::{self, Align, Color32, Frame, Layout, Margin, RichText, Stroke, TextEdit, Vec2};
+use eframe::egui::{self, Color32, Frame, Margin, RichText, Stroke, TextEdit, Vec2};
 use serde_json::{Value, json};
 
 const ACCENT: Color32 = Color32::from_rgb(150, 230, 204);
@@ -26,7 +27,8 @@ enum Job {
     Start,
     Stop,
     Status(Session),
-    Add(Session, Value),
+    SaveForward(Session, Option<String>, Value),
+    SetEnabled(Session, String, bool),
     Remove(Session, String),
     Export(PathBuf, String, bool, String, String),
 }
@@ -35,6 +37,7 @@ enum Change {
     SignedIn(Session),
     Paired,
     Status(Status),
+    ForwardSaved,
     Notice(String),
 }
 
@@ -63,12 +66,34 @@ fn perform(dir: &std::path::Path, job: Job) -> Result<Change> {
             Ok(Change::Notice("Forward It service stopped.".into()))
         }
         Job::Status(session) => Ok(Change::Status(backend::status(dir, &session)?)),
-        Job::Add(session, spec) => {
-            backend::json_request(dir, "add", &session, "rule", spec)?;
-            Ok(Change::Notice("Forward added.".into()))
+        Job::SaveForward(session, original, rule) => {
+            let method = if original.is_some() { "edit" } else { "add" };
+            backend::json_request(
+                dir,
+                method,
+                &session,
+                json!({ "name": original.unwrap_or_default(), "rule": rule }),
+            )?;
+            Ok(Change::ForwardSaved)
+        }
+        Job::SetEnabled(session, name, enabled) => {
+            backend::json_request(
+                dir,
+                "enable",
+                &session,
+                json!({ "name": name, "enabled": enabled }),
+            )?;
+            Ok(Change::Notice(
+                if enabled {
+                    "Forward enabled."
+                } else {
+                    "Forward paused."
+                }
+                .into(),
+            ))
         }
         Job::Remove(session, name) => {
-            backend::json_request(dir, "remove", &session, "name", json!(name))?;
+            backend::json_request(dir, "remove", &session, json!({ "name": name }))?;
             Ok(Change::Notice("Forward removed.".into()))
         }
         Job::Export(path, host, dual, port, range) => {
@@ -87,7 +112,16 @@ fn perform(dir: &std::path::Path, job: Job) -> Result<Change> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    Overview,
+    Forwards,
+    Relay,
+    Help,
+}
+
 struct ForwardForm {
+    original: Option<String>,
     name: String,
     udp: bool,
     target_ip: String,
@@ -98,6 +132,7 @@ struct ForwardForm {
 impl Default for ForwardForm {
     fn default() -> Self {
         Self {
+            original: None,
             name: String::new(),
             udp: false,
             target_ip: "127.0.0.1".into(),
@@ -117,12 +152,14 @@ struct Desktop {
     busy: Option<&'static str>,
     polling: bool,
     next_poll: Instant,
-    relay_tab: bool,
+    page: Page,
     status: Option<Status>,
     status_error: String,
     notice: String,
     error: bool,
-    form: ForwardForm,
+    editor: Option<ForwardForm>,
+    remove: Option<String>,
+    filter: String,
     relay_host: String,
     relay_ports: String,
     relay_port: String,
@@ -160,12 +197,14 @@ impl Desktop {
             busy: None,
             polling: false,
             next_poll: Instant::now(),
-            relay_tab: false,
+            page: Page::Overview,
             status: None,
             status_error: String::new(),
             notice: String::new(),
             error: false,
-            form: ForwardForm::default(),
+            editor: None,
+            remove: None,
+            filter: String::new(),
             relay_host: String::new(),
             relay_ports: "20000-20100".into(),
             relay_port: "7000".into(),
@@ -217,6 +256,10 @@ impl Desktop {
                     }
                 },
                 Ok(Change::Notice(msg)) => self.notice = msg,
+                Ok(Change::ForwardSaved) => {
+                    self.editor = None;
+                    self.notice = "Forward saved.".into();
+                }
                 Ok(Change::Status(_)) => {}
                 Err(err) => {
                     self.notice = err.to_string();
@@ -273,210 +316,6 @@ impl Desktop {
                     field(ui, "Public client ID", &mut self.clerk.client_id, "");
                 });
             }
-        });
-    }
-
-    fn forwarding(&mut self, ui: &mut egui::Ui, session: &Session) {
-        let paired = self
-            .agent
-            .as_ref()
-            .is_some_and(|settings| settings.clerk.is_some());
-        if !paired {
-            let migrating = self.agent.is_some();
-            card().show(ui, |ui| {
-                ui.heading(if migrating {
-                    "Link your existing agent"
-                } else {
-                    "Pair this machine"
-                });
-                ui.label(if migrating {
-                    "Link this Clerk account to the agent and its saved forwards."
-                } else {
-                    "Import the pairing file from the relay that will receive public traffic."
-                });
-                ui.add_space(10.0);
-                let button = if migrating {
-                    "Link existing agent"
-                } else {
-                    "Import pairing file…"
-                };
-                if ui
-                    .add_enabled(self.busy.is_none(), primary(button))
-                    .clicked()
-                {
-                    let path = if migrating {
-                        None
-                    } else {
-                        rfd::FileDialog::new()
-                            .add_filter("Relay pairing file", &["json"])
-                            .pick_file()
-                    };
-                    if migrating || path.is_some() {
-                        self.submit(
-                            Job::Pair(self.clerk.clone(), session.clone(), path),
-                            "Setting up this agent…",
-                        );
-                    }
-                }
-            });
-            return;
-        }
-        let status = self.status.clone();
-        card().show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.heading("Background service");
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let label = if status.is_some() {
-                        "Stop service"
-                    } else {
-                        "Start service"
-                    };
-                    if ui
-                        .add_enabled(self.busy.is_none(), egui::Button::new(label))
-                        .clicked()
-                    {
-                        if status.is_some() {
-                            self.submit(Job::Stop, "Stopping the service…");
-                        } else {
-                            self.submit(Job::Start, "Starting the service…");
-                        }
-                    }
-                });
-            });
-            if let Some(status) = &status {
-                ui.label(RichText::new(format!("Running · {}", status.relay)).color(ACCENT));
-            } else {
-                let label = if self.status_error.is_empty() {
-                    "Checking service…"
-                } else {
-                    &self.status_error
-                };
-                ui.label(RichText::new(label).color(MUTED));
-            }
-        });
-        let Some(status) = status else {
-            return;
-        };
-        ui.add_space(16.0);
-        ui.heading("Public forwards");
-        ui.add_space(6.0);
-        if status.rules.is_empty() {
-            ui.label(RichText::new("No services are forwarded.").color(MUTED));
-        }
-        for rule in &status.rules {
-            card().show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new(&rule.name).strong());
-                        let target = if rule.ip.contains(':') {
-                            format!("[{}]", rule.ip)
-                        } else {
-                            rule.ip.clone()
-                        };
-                        ui.label(
-                            RichText::new(format!(
-                                "{} · {target}:{}",
-                                rule.protocol.to_uppercase(),
-                                rule.local_port
-                            ))
-                            .color(MUTED),
-                        );
-                        ui.label(
-                            RichText::new(rule.error.as_deref().unwrap_or(
-                                if rule.status == "running" {
-                                    "Listening"
-                                } else {
-                                    &rule.status
-                                },
-                            ))
-                            .color(if rule.status == "running" {
-                                ACCENT
-                            } else {
-                                MUTED
-                            }),
-                        );
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui
-                            .add_enabled(self.busy.is_none(), egui::Button::new("Remove"))
-                            .clicked()
-                        {
-                            self.submit(
-                                Job::Remove(session.clone(), rule.name.clone()),
-                                "Removing forward…",
-                            );
-                        }
-                        if ui
-                            .button("Copy")
-                            .on_hover_text("Copy public address")
-                            .clicked()
-                        {
-                            ui.ctx().copy_text(rule.endpoint.clone());
-                            self.notice = "Public address copied.".into();
-                            self.error = false;
-                        }
-                        ui.label(RichText::new(&rule.endpoint).monospace().color(ACCENT));
-                    });
-                });
-            });
-            ui.add_space(6.0);
-        }
-        if status.pending {
-            ui.label("Saved changes are waiting for the tunnel to apply them.");
-        }
-        ui.add_space(12.0);
-        card().show(ui, |ui| {
-            ui.heading("Add a forward");
-            ui.columns(2, |cols| {
-                field(&mut cols[0], "Name", &mut self.form.name, "minecraft");
-                field(&mut cols[1], "Target IP", &mut self.form.target_ip, "");
-                field(
-                    &mut cols[0],
-                    "Target port",
-                    &mut self.form.target_port,
-                    "25565",
-                );
-                field(
-                    &mut cols[1],
-                    "Public port",
-                    &mut self.form.public_port,
-                    &format!("{}–{}", status.ports.start, status.ports.end),
-                );
-            });
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.form.udp, false, "TCP");
-                ui.selectable_value(&mut self.form.udp, true, "UDP");
-                if ui
-                    .add_enabled(self.busy.is_none(), primary("Add forward"))
-                    .clicked()
-                {
-                    match (
-                        self.form.target_port.trim().parse::<u16>(),
-                        self.form.public_port.trim().parse::<u16>(),
-                    ) {
-                        (Ok(local), Ok(public))
-                            if local > 0
-                                && (status.ports.start..=status.ports.end).contains(&public) =>
-                        {
-                            let spec = json!({
-                                "name": self.form.name.trim(),
-                                "type": if self.form.udp { "udp" } else { "tcp" },
-                                "localIP": self.form.target_ip.trim(),
-                                "localPort": local,
-                                "remotePort": public,
-                            });
-                            self.submit(Job::Add(session.clone(), spec), "Adding forward…");
-                        }
-                        _ => {
-                            self.notice = format!(
-                                "Enter a target port and a public port in {}–{}.",
-                                status.ports.start, status.ports.end
-                            );
-                            self.error = true;
-                        }
-                    }
-                }
-            });
         });
     }
 
@@ -539,7 +378,7 @@ fn primary(text: &str) -> egui::Button<'_> {
 fn card() -> Frame {
     Frame::new()
         .fill(SURFACE)
-        .stroke(Stroke::new(1.0, LINE))
+        .stroke(Stroke::new(1.0_f32, LINE))
         .corner_radius(9)
         .inner_margin(Margin::same(15))
 }
@@ -547,61 +386,15 @@ fn card() -> Frame {
 impl eframe::App for Desktop {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.collect(ctx);
-        egui::CentralPanel::default()
-            .frame(Frame::new().fill(BACKGROUND).inner_margin(Margin::same(22)))
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Forward It").size(30.0).strong());
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if self.session.is_some()
-                            && ui
-                                .add_enabled(self.busy.is_none(), egui::Button::new("Sign out"))
-                                .clicked()
-                        {
-                            self.session = None;
-                            self.status = None;
-                            self.notice.clear();
-                        }
-                    });
-                });
-                ui.add_space(12.0);
-                if self.session.is_some() {
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.relay_tab, false, "Forwards");
-                        ui.selectable_value(&mut self.relay_tab, true, "Relay setup");
-                    });
-                    ui.add_space(10.0);
-                }
-                if let Some(busy) = self.busy {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(busy);
-                    });
-                }
-                if !self.notice.is_empty() {
-                    ui.label(RichText::new(&self.notice).color(if self.error {
-                        Color32::LIGHT_RED
-                    } else {
-                        ACCENT
-                    }));
-                    ui.add_space(8.0);
-                }
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| match self.session.clone() {
-                        None => self.sign_in(ui),
-                        Some(_) if self.relay_tab => self.relay(ui),
-                        Some(session) => self.forwarding(ui, &session),
-                    });
-            });
+        self.workspace(ctx);
     }
 }
 
 fn main() -> eframe::Result {
     let viewport = egui::ViewportBuilder::default()
         .with_app_id("space.inds.ForwardIt")
-        .with_inner_size([780.0, 610.0])
-        .with_min_inner_size([620.0, 480.0]);
+        .with_inner_size([1020.0, 690.0])
+        .with_min_inner_size([760.0, 500.0]);
     eframe::run_native(
         "Forward It",
         eframe::NativeOptions {

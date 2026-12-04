@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,6 +35,7 @@ type agent struct {
 	control  controlInfo
 	clerk    clerkAccess
 	client   *http.Client
+	started  time.Time
 
 	mu      sync.Mutex
 	rules   []forward
@@ -48,10 +50,12 @@ type ruleStatus struct {
 }
 
 type agentStatus struct {
-	Relay   string       `json:"relay"`
-	Ports   portRange    `json:"ports"`
-	Pending bool         `json:"pending"`
-	Rules   []ruleStatus `json:"rules"`
+	Relay         string       `json:"relay"`
+	Ports         portRange    `json:"ports"`
+	Pending       bool         `json:"pending"`
+	Rules         []ruleStatus `json:"rules"`
+	EngineReady   bool         `json:"engineReady"`
+	UptimeSeconds int64        `json:"uptimeSeconds"`
 }
 
 type engineStatus struct {
@@ -126,6 +130,7 @@ func runAgent(ctx context.Context, dir string) error {
 		admin:    fmt.Sprintf("http://127.0.0.1:%d", adminPort),
 		password: password,
 		control:  control,
+		started:  time.Now(),
 		client: &http.Client{
 			Timeout:   2 * time.Second,
 			Transport: &http.Transport{DisableKeepAlives: true},
@@ -257,6 +262,8 @@ func (a *agent) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/status", a.status)
 	mux.HandleFunc("POST /api/forwards", a.add)
+	mux.HandleFunc("PUT /api/forwards/{name}", a.edit)
+	mux.HandleFunc("PATCH /api/forwards/{name}", a.setEnabled)
 	mux.HandleFunc("DELETE /api/forwards/{name}", a.remove)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -286,22 +293,31 @@ func (a *agent) status(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	p := a.settings.Relay
-	result := agentStatus{Relay: p.endpoint(p.TunnelPort), Ports: p.Ports, Pending: a.pending, Rules: make([]ruleStatus, 0, len(a.rules))}
+	result := agentStatus{
+		Relay: p.endpoint(p.TunnelPort), Ports: p.Ports, Pending: a.pending,
+		Rules: make([]ruleStatus, 0, len(a.rules)), UptimeSeconds: int64(time.Since(a.started) / time.Second),
+	}
 	byName := make(map[string]engineStatus, len(a.rules))
-	if len(a.rules) > 0 {
-		var engine map[string][]engineStatus
-		if err := a.engineRequest(r.Context(), "/api/status", &engine); err == nil {
-			for _, group := range engine {
-				for _, rule := range group {
-					byName[rule.Name] = rule
-				}
+	var engine map[string][]engineStatus
+	if err := a.engineRequest(r.Context(), "/api/status", &engine); err == nil {
+		result.EngineReady = true
+		for _, group := range engine {
+			for _, rule := range group {
+				byName[rule.Name] = rule
 			}
 		}
 	}
 	for _, rule := range a.rules {
 		status := byName[rule.Name]
 		state := status.Status
-		if state == "" {
+		switch {
+		case a.pending:
+			state, status.Error = "applying", ""
+		case !rule.enabled():
+			state, status.Error = "paused", ""
+		case !result.EngineReady:
+			state = "engine starting"
+		case state == "":
 			state = "waiting for relay"
 		}
 		result.Rules = append(result.Rules, ruleStatus{rule, p.endpoint(rule.RemotePort), state, status.Error})
@@ -309,48 +325,93 @@ func (a *agent) status(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, result)
 }
 
-func (a *agent) add(w http.ResponseWriter, r *http.Request) {
+func readForwardRequest(w http.ResponseWriter, r *http.Request, target any) bool {
 	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || contentType != "application/json" {
 		respondError(w, http.StatusUnsupportedMediaType, errors.New("expected application/json"))
-		return
+		return false
 	}
-	var rule forward
-	if err := decodeJSON(http.MaxBytesReader(w, r.Body, 2048), &rule); err != nil {
+	if err := decodeJSON(http.MaxBytesReader(w, r.Body, 2048), target); err != nil {
 		respondError(w, http.StatusBadRequest, err)
+		return false
+	}
+	return true
+}
+
+func (a *agent) add(w http.ResponseWriter, r *http.Request) {
+	var rule forward
+	if !readForwardRequest(w, r, &rule) {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
-	rules := make([]forward, 0, len(a.rules)+1)
-	rules = append(rules, a.rules...)
-	rules = append(rules, rule)
-	if err := validateRules(rules, a.settings.Relay.Ports); err != nil {
-		respondError(w, http.StatusBadRequest, err)
+	a.save(w, r, append(slices.Clone(a.rules), rule), http.StatusCreated)
+}
+
+func (a *agent) edit(w http.ResponseWriter, r *http.Request) {
+	var rule forward
+	if !readForwardRequest(w, r, &rule) {
 		return
 	}
-	a.save(w, r, rules, http.StatusCreated)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	index := a.forwardIndex(w, r)
+	if index < 0 {
+		return
+	}
+	rules := slices.Clone(a.rules)
+	rule.Enabled = rules[index].Enabled
+	rules[index] = rule
+	a.save(w, r, rules, http.StatusOK)
+}
+
+func (a *agent) setEnabled(w http.ResponseWriter, r *http.Request) {
+	var change struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if !readForwardRequest(w, r, &change) {
+		return
+	}
+	if change.Enabled == nil {
+		respondError(w, http.StatusBadRequest, errors.New("enabled is required"))
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	index := a.forwardIndex(w, r)
+	if index < 0 {
+		return
+	}
+	rules := slices.Clone(a.rules)
+	rules[index].Enabled = change.Enabled
+	a.save(w, r, rules, http.StatusOK)
 }
 
 func (a *agent) remove(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	rules := make([]forward, 0, len(a.rules))
-	name := r.PathValue("name")
-	for _, rule := range a.rules {
-		if rule.Name != name {
-			rules = append(rules, rule)
-		}
-	}
-	if len(rules) == len(a.rules) {
-		respondError(w, http.StatusNotFound, fmt.Errorf("forward %q does not exist", name))
+	index := a.forwardIndex(w, r)
+	if index < 0 {
 		return
 	}
-	a.save(w, r, rules, http.StatusOK)
+	a.save(w, r, slices.Delete(slices.Clone(a.rules), index, index+1), http.StatusOK)
+}
+
+func (a *agent) forwardIndex(w http.ResponseWriter, r *http.Request) int {
+	name := r.PathValue("name")
+	index := slices.IndexFunc(a.rules, func(rule forward) bool { return rule.Name == name })
+	if index < 0 {
+		respondError(w, http.StatusNotFound, fmt.Errorf("forward %q does not exist", name))
+	}
+	return index
 }
 
 func (a *agent) save(w http.ResponseWriter, r *http.Request, rules []forward, code int) {
+	if err := validateRules(rules, a.settings.Relay.Ports); err != nil {
+		respondError(w, http.StatusBadRequest, err)
+		return
+	}
 	if err := writeJSON(a.path, forwardConfig{Proxies: rules}); err != nil {
 		log.Printf("Save forwarding rules: %v", err)
 		respondError(w, http.StatusInternalServerError, errors.New("could not save forwarding rules"))
