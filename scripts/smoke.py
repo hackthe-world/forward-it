@@ -134,6 +134,21 @@ def main(package):
             shutdown(client)
             client = start("agent", agent)
             verify_traffic()
+            shutdown(client)
+            rules[0]["enabled"] = False
+            (agent / "forwards.json").write_text(json.dumps({"proxies": rules}))
+            client = start("agent", agent)
+            wait_for(lambda: echo("::1", public, "udp"), "UDP forwarding alongside a paused TCP forward")
+            try:
+                with socket.create_connection(("127.0.0.1", public), timeout=1):
+                    raise AssertionError("Paused TCP forward was still accepting connections")
+            except ConnectionRefusedError:
+                pass
+            shutdown(client)
+            rules[0]["enabled"] = True
+            (agent / "forwards.json").write_text(json.dumps({"proxies": rules}))
+            client = start("agent", agent)
+            verify_traffic()
             shutdown(relay_process)
             relay_process = start("relay", relay)
             verify_traffic()
@@ -142,7 +157,7 @@ def main(package):
                 log.seek(0)
                 print(log.read(), file=sys.stderr)
             raise
-    print("PASS: dual-stack TCP/UDP, restarts, legacy forwards, and Clerk management gate")
+    print("PASS: dual-stack TCP/UDP, restarts, legacy forwards, persisted pause/resume, and Clerk management gate")
 
 
 if __name__ == "__main__":

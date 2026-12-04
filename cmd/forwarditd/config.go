@@ -60,7 +60,10 @@ type forward struct {
 	LocalIP    string `json:"localIP"`
 	LocalPort  int    `json:"localPort"`
 	RemotePort int    `json:"remotePort"`
+	Enabled    *bool  `json:"enabled,omitempty"`
 }
+
+func (r forward) enabled() bool { return r.Enabled == nil || *r.Enabled }
 
 type forwardConfig struct {
 	Proxies []forward `json:"proxies"`

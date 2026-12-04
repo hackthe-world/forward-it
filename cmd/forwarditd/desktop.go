@@ -20,6 +20,7 @@ func desktopRequest(ctx context.Context, dir, action string, input io.Reader, ou
 		IDToken string  `json:"idToken"`
 		Rule    forward `json:"rule"`
 		Name    string  `json:"name"`
+		Enabled *bool   `json:"enabled"`
 	}
 	if err := decodeJSON(io.LimitReader(input, 64<<10), &data); err != nil {
 		return err
@@ -47,18 +48,32 @@ func desktopRequest(ctx context.Context, dir, action string, input io.Reader, ou
 	var body io.Reader
 	switch action {
 	case "status":
-	case "add":
+	case "add", "edit", "enable", "remove":
 		method, route = http.MethodPost, "/api/forwards"
-		encoded, err := json.Marshal(data.Rule)
+		if action != "add" {
+			if !ruleName.MatchString(data.Name) {
+				return errors.New("invalid forward name")
+			}
+			route += "/" + data.Name
+		}
+		var payload any = data.Rule
+		switch action {
+		case "edit":
+			method = http.MethodPut
+		case "enable":
+			method = http.MethodPatch
+			payload = map[string]*bool{"enabled": data.Enabled}
+		case "remove":
+			method, payload = http.MethodDelete, nil
+		}
+		if payload == nil {
+			break
+		}
+		encoded, err := json.Marshal(payload)
 		if err != nil {
 			return err
 		}
 		body = bytes.NewReader(encoded)
-	case "remove":
-		if !ruleName.MatchString(data.Name) {
-			return errors.New("invalid forward name")
-		}
-		method, route = http.MethodDelete, "/api/forwards/"+data.Name
 	default:
 		return errors.New("invalid desktop request")
 	}
