@@ -4,9 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <meta name="theme-color" content="#11161e">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f4f6f2">
   <link rel="preload" href="/rethink-sans.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/dashboard.css">
   <title>Forward It Cloud</title>
 </head>
 <body class="dashboard">
@@ -20,58 +21,134 @@
         <a data-nav="downloads" href="/?view=downloads">Downloads</a>
         <a data-nav="guide" href="/?view=guide">Setup guide</a>
       </nav>
-      <a class="product-link" href="https://forward-it.hackthe.world">Product site <span aria-hidden="true">↗</span></a>
+      <div class="rail-footer">
+        <a class="product-link" href="https://forward-it.hackthe.world">Product site <span aria-hidden="true">↗</span></a>
+      </div>
     </aside>
     <main id="content" tabindex="-1" class="dashboard-main">
-      <header class="dashboard-top"><span>Forward It Cloud</span><a id="sign-in-link" href="/?view=relays">Sign in</a><div id="account"></div></header>
+      <header class="dashboard-top">
+        <a id="sign-in-link" href="/?view=relays">Sign in</a>
+        <div id="account"></div>
+      </header>
+      <p id="message" role="status"></p>
+
       <section class="dashboard-view" data-view="overview">
-        <h1>Overview</h1>
-        <p class="dash-lead">Find your downloads, set up a relay, and keep your relay addresses in one place.</p>
-        <div class="overview-cards">
-          <article class="panel"><h2>Saved relays</h2><p id="overview-relays">Sign in to see your saved relay addresses.</p><a class="text-link" href="/?view=relays">Open saved relays <span aria-hidden="true">→</span></a></article>
-          <article class="panel"><h2>Desktop app</h2><p>Manage forwarding on your Windows or Linux machine.</p><a class="text-link" href="/?view=downloads">See downloads <span aria-hidden="true">→</span></a></article>
+        <div class="page-heading">
+          <h1>Overview</h1>
+          <p class="dash-lead">Your relay addresses, downloads, and setup path in one place.</p>
         </div>
-        <article class="panel dashboard-guide"><h2>Set up your first relay</h2><p>Export a relay configuration, set it up on your VPS, then import the pairing file on the machine hosting your service.</p><a class="text-link" href="/?view=guide">Open the setup checklist <span aria-hidden="true">→</span></a></article>
+
+        <section class="next-step" id="next-step" aria-labelledby="next-step-title">
+          <div>
+            <h2 id="next-step-title">Start with the desktop app</h2>
+            <p id="next-step-text">Install Forward It on the machine hosting your service, then export a relay configuration for your VPS.</p>
+          </div>
+          <a class="button primary" id="next-step-action" href="/?view=downloads">Get the desktop app</a>
+        </section>
+
+        <article class="panel overview-relays-panel" id="overview-relays-panel" hidden>
+          <div class="panel-heading">
+            <h2>Saved relays</h2>
+            <span id="overview-relays" class="panel-meta" aria-live="polite">Sign in to see your saved relay addresses.</span>
+          </div>
+          <div id="overview-list" class="overview-list"></div>
+          <a class="text-link" href="/?view=relays">Open saved relays&nbsp;<span aria-hidden="true">→</span></a>
+        </article>
       </section>
+
       <section class="dashboard-view" data-view="relays" hidden>
-        <h1>Saved relays</h1>
-        <p class="dash-lead">Save address details for reference. Pair your relay and manage forwards from the desktop app.</p>
-        <div id="signin" class="signin" aria-label="Sign in"><p>Loading sign-in…</p></div>
+        <div class="page-heading">
+          <h1>Saved relays</h1>
+          <p class="dash-lead">Save the hostname and tunnel port of each relay you use. Pairing files and credentials stay in the desktop app.</p>
+        </div>
+
+        <div id="signin-panel" class="signin-panel">
+          <div id="signin" aria-label="Sign in"><p class="small muted">Loading sign-in…</p></div>
+        </div>
+
         <div id="relay-library" hidden>
-          <div class="library-tools">
-            <label class="search"><span class="sr-only">Find a relay</span><input type="search" id="search" name="q" autocomplete="off" placeholder="Search by name or address…"></label>
-            <button class="button primary" id="new-relay">Add relay</button>
+          <div class="library-tools" id="library-tools">
+            <label class="search">
+              <span class="sr-only">Find a relay</span>
+              <input type="search" id="search" name="q" autocomplete="off" placeholder="Search by name or address…">
+            </label>
+            <button class="button primary" id="new-relay" type="button">Add relay</button>
           </div>
           <p id="relay-summary" class="small muted" aria-live="polite"></p>
           <div class="relay-list" id="list"></div>
           <div class="panel empty" id="empty" hidden>
-            <h2>No saved relays</h2>
-            <p>Add a relay name, hostname and tunnel port to find it here next time.</p>
-            <button class="button secondary" id="first-relay">Add your first relay</button>
+            <h2>No saved relays yet</h2>
+            <p>Add a name, the relay's hostname or IP, and the tunnel port. You can copy the address from here whenever you need it.</p>
+            <div class="actions">
+              <button class="button primary" id="first-relay" type="button">Add your first relay</button>
+              <a class="button secondary" href="/?view=guide">Open setup guide</a>
+            </div>
           </div>
         </div>
-        <p id="message" role="status"></p>
       </section>
+
       <section class="dashboard-view" data-view="downloads" hidden>
-        <h1>Desktop downloads</h1>
-        <p class="dash-lead">Install Forward It on the machine hosting your local services.</p>
-        <div class="overview-cards">
-          <article class="panel" id="windows"><h2>Windows</h2><p>x64 installer. Launch Forward It after installation to pair the background service.</p><a class="text-link" href="https://github.com/hackthe-world/forward-it/actions/workflows/desktop.yml">Open Windows preview builds <span aria-hidden="true">↗</span></a></article>
-          <article class="panel" id="linux"><h2>Linux</h2><p>Use the x86_64 or ARM64 archive, or the Debian package for your architecture.</p><a class="text-link" href="https://github.com/hackthe-world/forward-it/actions/workflows/desktop.yml">Open Linux preview builds <span aria-hidden="true">↗</span></a></article>
+        <div class="page-heading">
+          <h1>Downloads</h1>
+          <p class="dash-lead">Install Forward It on the machine that hosts your local service.</p>
         </div>
-        <article class="panel dashboard-guide"><h2>Install a preview build</h2><p>Open the latest successful Desktop packages run and download the artifact for your platform. Preview builds require access to the private GitHub repository.</p><a class="text-link" href="/?view=guide">Continue to the setup checklist <span aria-hidden="true">→</span></a></article>
+
+        <div class="download-grid">
+          <article class="panel download-panel" id="windows">
+            <div class="download-heading">
+              <h2>Windows</h2>
+              <span class="tag">x64</span>
+            </div>
+            <p>Launch Forward It after installation to sign in and pair this machine with your relay.</p>
+            <a class="button primary" href="https://github.com/hackthe-world/forward-it/actions/workflows/desktop.yml">Open Windows builds</a>
+          </article>
+
+          <article class="panel download-panel" id="linux">
+            <div class="download-heading">
+              <h2>Linux</h2>
+              <span class="tag">x86_64 · ARM64</span>
+            </div>
+            <p>Use the archive for your architecture, or the Debian package. Linux needs a graphical session and a systemd user manager.</p>
+            <a class="button primary" href="https://github.com/hackthe-world/forward-it/actions/workflows/desktop.yml">Open Linux builds</a>
+          </article>
+        </div>
+
+        <p class="page-note">Preview builds require access to the private GitHub repository. You still need a <a href="/?view=guide">relay on a Linux VPS</a> before a forward can accept public traffic.</p>
       </section>
+
       <section class="dashboard-view" data-view="guide" hidden>
-        <h1>Setup checklist</h1>
-        <p class="dash-lead">Get from a Linux VPS to your first public endpoint.</p>
+        <div class="page-heading">
+          <h1>Setup guide</h1>
+          <p class="dash-lead">Go from a Linux VPS to your first public endpoint.</p>
+        </div>
+
         <ol class="checklist">
-          <li><article class="panel"><h2>Export a relay configuration</h2><p>In the desktop app, open Relay setup. Enter the public hostname or IP of your Linux VPS, choose the agent tunnel port and public forwarding range, then export the files.</p></article></li>
-          <li><article class="panel"><h2>Start the relay on your VPS</h2><p>Install the relay package and copy the exported configuration. Open the tunnel TCP port and the needed forwarding ports in the VPS firewall.</p><a class="text-link" href="https://github.com/hackthe-world/forward-it#linux-relay">Linux relay installation instructions <span aria-hidden="true">↗</span></a></article></li>
-          <li><article class="panel"><h2>Pair your desktop and add a forward</h2><p>Import the pairing file on the machine that hosts the service. Add a forward with the correct protocol and target port, then copy the public address after it starts listening.</p></article></li>
+          <li>
+            <article class="panel step">
+              <h2>Export a relay configuration</h2>
+              <p>In the desktop app, open Relay setup. Enter the public hostname or IP of your Linux VPS, choose the agent tunnel port (7000 by default) and public forwarding range, then export the files.</p>
+              <p class="step-note">Keep the relay key on the VPS. The machine hosting your service only needs the pairing file.</p>
+            </article>
+          </li>
+          <li>
+            <article class="panel step">
+              <h2>Start the relay on your VPS</h2>
+              <p>Install the relay package and copy the exported configuration. Open the tunnel TCP port and the needed forwarding ports in the VPS firewall.</p>
+              <a class="text-link" href="https://github.com/hackthe-world/forward-it#linux-relay">Linux relay installation instructions <span aria-hidden="true">↗</span></a>
+            </article>
+          </li>
+          <li>
+            <article class="panel step">
+              <h2>Pair your desktop and add a forward</h2>
+              <p>Import the pairing file on the machine that hosts the service. Add a forward with the correct protocol and target port, then copy the public address after it starts listening.</p>
+              <p class="step-note">A forward that shows Listening has registered with the relay. The target service must be listening on the configured local address.</p>
+            </article>
+          </li>
         </ol>
       </section>
     </main>
   </div>
+
   <dialog id="edit-dialog" aria-labelledby="edit-heading">
     <form id="edit-form">
       <h2 id="edit-heading">Add a relay</h2>
@@ -79,7 +156,7 @@
       <label>Hostname or IP <input name="host" maxlength="253" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="relay.example.com…" required></label>
       <label>Tunnel port <input name="port" type="number" min="1024" max="65535" autocomplete="off" inputmode="numeric" value="7000" required></label>
       <p class="form-error" id="edit-error" role="alert"></p>
-      <div class="actions"><button class="button primary" type="submit">Save relay</button><button class="button secondary" type="button" data-close>Cancel</button></div>
+      <div class="actions"><button class="button primary" id="save-relay" type="submit">Save relay</button><button class="button secondary" type="button" data-close>Cancel</button></div>
     </form>
   </dialog>
   <dialog id="remove-dialog" aria-labelledby="remove-heading">
