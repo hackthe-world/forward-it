@@ -143,8 +143,9 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-function setMessage(text: string, tone: "info" | "error" = "info") {
+function setMessage(text: string, tone: "info" | "error" | "quiet" = "info") {
   ui.message.textContent = text;
+  ui.message.classList.toggle("sr-only", tone === "quiet");
   if (text) ui.message.dataset.tone = tone;
   else delete ui.message.dataset.tone;
 }
@@ -209,7 +210,7 @@ function copyButton(relay: Relay, label = "Copy address", className = "button se
     setMessage("");
     try {
       await copyText(address);
-      setMessage(`Copied ${address}.`);
+      setMessage(`Copied ${address}.`, "quiet");
       window.clearTimeout(reset);
       button.textContent = "Copied";
       button.setAttribute("aria-label", `Copied ${address}`);
