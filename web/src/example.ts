@@ -1,7 +1,7 @@
 const presets = {
-  java: { protocol: "TCP", target: 25565, port: 25565 },
-  bedrock: { protocol: "UDP", target: 19132, port: 19132 },
-  web: { protocol: "TCP", target: 3000, port: 23000 },
+  java: { protocol: "TCP", target: 25565, port: 20000 },
+  bedrock: { protocol: "UDP", target: 19132, port: 20001 },
+  web: { protocol: "TCP", target: 3000, port: 20002 },
 };
 
 const target = document.querySelector<HTMLElement>("#example-local");

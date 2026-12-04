@@ -165,6 +165,10 @@ button, summary { cursor: pointer; }
 .marketing .section-head { max-width: 52rem; margin-bottom: clamp(2rem, 4vw, 3rem); }
 .marketing .section-head p { max-width: 62ch; margin-top: .75rem; color: var(--muted); font-size: 1.05rem; }
 .marketing .how { padding-block: clamp(3rem, 7vw, 6rem); }
+.marketing .requirements { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 2rem; margin: 0 0 2rem; padding: 1.25rem; background: var(--surface); border-radius: var(--radius); }
+.marketing .requirements dt, .marketing .example-fields dt { font-weight: 700; }
+.marketing .requirements dd { margin: .25rem 0 0; color: var(--muted); }
+.marketing code { overflow-wrap: anywhere; font-size: .92em; }
 .marketing .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1.5rem, 3vw, 2.75rem); margin: 0; padding: 0; list-style: none; }
 .marketing .steps li { min-width: 0; }
 .marketing .steps img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--radius); background: var(--paper-deep); }
@@ -174,6 +178,13 @@ button, summary { cursor: pointer; }
 .marketing .step-detail { margin-top: .65rem; color: var(--muted); font-size: .9rem; line-height: 1.5; }
 .marketing .step-detail strong { color: var(--ink); font-weight: 650; }
 .marketing .how > .text-link { margin-top: 2rem; }
+.marketing .example-section { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: clamp(1.5rem, 5vw, 4rem); align-items: start; padding-bottom: clamp(3rem, 7vw, 6rem); }
+.marketing .example-copy p { margin-top: .85rem; }
+.marketing .example-copy .text-link { margin-top: .6rem; }
+.marketing .example-fields { margin: 0; padding: 1rem 1.25rem; background: var(--surface); border-radius: var(--radius); }
+.marketing .example-fields div { padding: .7rem 0; }
+.marketing .example-fields div + div { border-top: 1px solid var(--paper-deep); }
+.marketing .example-fields dd { margin: .15rem 0 0; color: var(--pine); }
 
 .marketing .downloads { padding-block: clamp(2.75rem, 6vw, 4.5rem); background: var(--pine-deep); color: var(--paper); }
 .marketing .downloads-inner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; gap: clamp(2rem, 6vw, 5rem); }
@@ -223,12 +234,14 @@ button, summary { cursor: pointer; }
 @media (max-width: 49rem) {
   .marketing .downloads-inner { grid-template-columns: minmax(0, 1fr); }
   .marketing .faq { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  .marketing .example-section { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 44rem) {
   .marketing .steps li { display: block; }
   .marketing .steps img { margin-bottom: 1rem; }
 }
 @media (max-width: 31rem) {
+  .marketing .requirements { grid-template-columns: minmax(0, 1fr); }
   .marketing .site-nav { flex-wrap: wrap; padding-block: 1rem; gap: .8rem; }
   .marketing .site-nav nav { gap: .45rem; }
   .marketing .download-actions { grid-template-columns: minmax(0, 1fr); }
