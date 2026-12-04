@@ -58,6 +58,20 @@ test("Clerk users can manage only their own saved relays", async () => {
     expect(saved.relays).toHaveLength(1);
     expect((await (await request("/api/relays", bob)).json()).relays).toEqual([]);
     const path = `/api/relays/${saved.relays[0].id}`;
+    const edit: RequestInit = {
+      method: "PUT", body: JSON.stringify({ name: "Updated", host: "2001:db8::1", port: 7010 }),
+    };
+    expect((await request(path, bob, edit)).status).toBe(404);
+    expect((await request(path, alice, edit)).status).toBe(200);
+    expect((await (await request("/api/relays", alice)).json()).relays[0]).toMatchObject({
+      name: "Updated", host: "2001:db8::1", port: 7010,
+    });
+    expect((await request("/api/relays", alice, {
+      method: "POST", body: JSON.stringify({ name: "Other", host: "other.example.com", port: 7000 }),
+    })).status).toBe(201);
+    expect((await request(path, alice, {
+      method: "PUT", body: JSON.stringify({ name: "Updated", host: "other.example.com", port: 7000 }),
+    })).status).toBe(409);
     expect((await request(path, bob, { method: "DELETE" })).status).toBe(404);
     expect((await request(path, alice, { method: "DELETE" })).status).toBe(200);
   } finally {
