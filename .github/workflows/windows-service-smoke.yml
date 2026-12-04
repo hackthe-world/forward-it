@@ -1,0 +1,26 @@
+name: Windows service smoke test
+on:
+  workflow_dispatch:
+    inputs:
+      package_run:
+        description: GitHub Actions run that produced the Windows installer
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  install:
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: forward-it-windows-x64
+          path: package
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.package_run }}
+      - run: ./tests/windows-service.ps1 -Installer package/Forward-It-Windows-x64.exe
