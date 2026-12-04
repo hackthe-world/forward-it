@@ -30,7 +30,7 @@ copyFiles:
   CreateShortcut "$SMPROGRAMS\Forward It.lnk" "$INSTDIR\Forward It.exe"
   WriteRegStr HKLM "Software\Forward It" "Directory" "$INSTDIR"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "DisplayName" "Forward It"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "DisplayVersion" "0.3.0"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "DisplayVersion" "0.3.1"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "NoModify" 1
   WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "NoRepair" 1

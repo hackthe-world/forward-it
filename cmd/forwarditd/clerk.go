@@ -172,7 +172,19 @@ func loginClerk(ctx context.Context, cfg clerkConfig, output io.Writer) error {
 			data := callback{code: query.Get("code"), problem: query.Get("error")}
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Referrer-Policy", "no-referrer")
-			fmt.Fprintln(w, "You can return to Forward It now.")
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			fmt.Fprintln(w, `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Return to Forward It</title>
+<style>
+html { color-scheme: dark; background: #111418; color: #d8dce0; font: 1rem/1.5 system-ui, sans-serif }
+main { max-width: 34rem; margin: 12vh auto; padding: 0 1.25rem }
+</style>
+<main><h1>You can return to Forward It now.</h1></main>
+</html>`)
 			select {
 			case result <- data:
 			default:

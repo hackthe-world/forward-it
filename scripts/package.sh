@@ -36,7 +36,7 @@ if command -v dpkg-deb >/dev/null; then
   install -m 0644 packaging/space.inds.ForwardIt.desktop "$deb/usr/share/applications/"
   cat > "$deb/DEBIAN/control" <<CONTROL
 Package: forward-it
-Version: 0.3.0
+Version: 0.3.1
 Section: net
 Priority: optional
 Architecture: $arch
@@ -44,5 +44,5 @@ Maintainer: Forward It <forward-it@users.noreply.github.com>
 Depends: libc6 (>= 2.39), libgl1, libegl1, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libxrandr2, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, xdg-utils, xdg-desktop-portal
 Description: Desktop TCP and UDP forwarding via a self-hosted relay
 CONTROL
-  dpkg-deb --root-owner-group --build "$deb" "dist/forward-it_0.3.0_$arch.deb"
+  dpkg-deb --root-owner-group --build "$deb" "dist/forward-it_0.3.1_$arch.deb"
 fi
