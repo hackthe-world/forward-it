@@ -3,116 +3,118 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Make a game server or local service reachable through a Linux VPS you control. Forward TCP and UDP traffic with native Forward It apps for Linux and Windows.">
-  <meta name="theme-color" content="#edf2ee">
+  <meta name="description" content="Give a game server, dev app, or any TCP or UDP service a public address through a Linux VPS you control. Free to self-host, with desktop apps for Windows and Linux.">
+  <meta name="theme-color" content="#edf0eb">
   <link rel="canonical" href="https://forward-it.hackthe.world/">
   <link rel="preload" href="/rethink-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
-  <title>Forward It — Share your home server</title>
+  <title>Forward It — A public address for your home server</title>
 </head>
 <body class="marketing">
   <a class="skip" href="#content">Skip to content</a>
   <header class="site-nav wrap">
     <a class="brand" href="/"><span class="brand-icon" aria-hidden="true"></span>Forward It</a>
     <nav aria-label="Main navigation">
-      <a href="#setup">Setup</a>
-      <a href="#downloads">Downloads</a>
+      <a href="#setup">How it works</a>
       <a href="#faq">FAQ</a>
-      <a class="button secondary" href="https://dash.forward-it.hackthe.world">Cloud dashboard <span aria-hidden="true">↗</span></a>
+      <a class="button primary" href="#downloads">Get the app</a>
     </nav>
   </header>
   <main id="content" tabindex="-1">
     <section class="hero wrap">
-      <div class="hero-copy">
-        <h1>Share your<br>home server.</h1>
-        <p class="lead">Give friends a public address for your game server, development app, or any TCP or UDP service. Forward It connects your machine to a Linux VPS you control.</p>
-        <div class="actions">
-          <a class="button primary" href="#downloads">Get Forward It <span aria-hidden="true">↓</span></a>
-          <a class="button secondary" href="#setup">Read setup guide</a>
-        </div>
-        <p class="hero-platforms">Windows x64 <span aria-hidden="true">·</span> Linux x86_64 and ARM64</p>
-      </div>
-      <div class="hero-media">
-        <img src="/home-lab.webp" alt="A compact home server and network switch connected by a green Ethernet cable" width="1536" height="1024" fetchpriority="high">
-        <aside class="sample" data-ui aria-label="Forward It rule preview">
-          <header><strong>New forward</strong><span>Example</span></header>
-          <div class="sample-inner">
-            <fieldset>
-              <legend class="sr-only">Preview a service preset</legend>
-              <label><input type="radio" name="service" value="java" checked> Minecraft Java</label>
-              <label><input type="radio" name="service" value="bedrock"> Bedrock</label>
-              <label><input type="radio" name="service" value="web"> Dev server</label>
-            </fieldset>
-            <dl aria-live="polite">
-              <div><dt>Local target</dt><dd id="example-local">TCP · 127.0.0.1:25565</dd></div>
-              <div><dt>Public endpoint</dt><dd id="example-public">relay.example.com:25565</dd></div>
-            </dl>
+      <h1>Your home server,<br>reachable anywhere.</h1>
+      <div class="hero-body">
+        <div class="hero-copy">
+          <p class="lead">Give your game server, development app, or any TCP or UDP service a public address through a Linux VPS you control. Share that address without opening ports on your home router.</p>
+          <div class="actions">
+            <a class="button primary" href="#downloads">Get the desktop app</a>
+            <a class="text-link" href="#setup">See how it works</a>
           </div>
-        </aside>
+          <p class="hero-note">Free to self-host. You supply the VPS.</p>
+        </div>
+        <div class="hero-media">
+          <img src="/home-lab.webp" alt="A compact home server and network switch connected by a green Ethernet cable" width="1536" height="1024" fetchpriority="high">
+          <aside class="sample" data-ui aria-label="Forward It rule preview">
+            <header><strong>New forward</strong><span>Example</span></header>
+            <div class="sample-inner">
+              <fieldset>
+                <legend>Try a service</legend>
+                <div class="preset-row">
+                  <label><input type="radio" name="service" value="java" checked> Minecraft Java</label>
+                  <label><input type="radio" name="service" value="bedrock"> Bedrock</label>
+                  <label><input type="radio" name="service" value="web"> Dev server</label>
+                </div>
+              </fieldset>
+              <dl aria-live="polite">
+                <div><dt>Public address</dt><dd id="example-public">relay.example.com:25565</dd></div>
+                <div><dt>Forwards to</dt><dd id="example-local">TCP · 127.0.0.1:25565</dd></div>
+              </dl>
+            </div>
+          </aside>
+        </div>
       </div>
     </section>
-    <section class="path wrap" aria-labelledby="path-title">
-      <h2 id="path-title">Follow the connection.</h2>
-      <div class="path-grid">
-        <article>
-          <img src="/remote-client.webp" alt="A player holding a game controller at a desk" width="900" height="600" loading="lazy">
-          <h3>Players connect</h3>
-          <p>They join using the public address you share, with their usual game client.</p>
-        </article>
-        <article>
-          <img src="/vps-relay.webp" alt="Network-connected servers in a datacenter rack" width="900" height="600" loading="lazy">
-          <h3>Your VPS receives it</h3>
-          <p>The relay accepts TCP or UDP traffic on the public port you chose.</p>
-        </article>
-        <article>
-          <img src="/local-service.webp" alt="A small desktop computer with an Ethernet connection" width="900" height="600" loading="lazy">
-          <h3>Your server answers</h3>
-          <p>The tunnel carries traffic back to the service you run at home.</p>
-        </article>
-      </div>
-    </section>
-    <section class="control wrap" aria-labelledby="control-title">
-      <div>
-        <h2 id="control-title">Your forwards, in one place.</h2>
-        <p>Set up a rule in the native desktop app, then copy its public address. Edit, pause, or resume without recreating it.</p>
-      </div>
-      <ul class="detail-list">
-        <li>The background service keeps forwards running after you close the app.</li>
-        <li>The relay can serve IPv4 and IPv6 when your VPS supports both.</li>
-        <li>Manage your self-hosted forwards on the machine running them.</li>
-      </ul>
-    </section>
-    <section id="setup" class="wrap section-block">
-      <header class="section-head"><h2>From VPS to first forward.</h2><p>You’ll need a Linux VPS with a public IP and Forward It on the machine hosting your service.</p></header>
-      <ol class="setup-grid">
-        <li><h3>Prepare the relay</h3><p>Open Relay setup in the app, enter your VPS hostname, choose the allowed public ports, and export the relay files. Install and start the relay service on your VPS.</p></li>
-        <li><h3>Pair this machine</h3><p>On the machine running your service, sign in and import the relay’s pairing file. Allow the tunnel port through the VPS firewall so the agent can connect.</p></li>
-        <li><h3>Share the endpoint</h3><p>Add a local IP and port, select TCP or UDP, and choose a public port. Allow that port through the VPS firewall and share the relay address from the app.</p></li>
+    <section id="setup" class="how wrap" aria-labelledby="how-title">
+      <header class="section-head">
+        <h2 id="how-title">How it works</h2>
+        <p>Run the relay on a Linux VPS, a virtual server with a public IP. Run the desktop app on the machine that hosts your service.</p>
+      </header>
+      <ol class="steps" role="list">
+        <li>
+          <img src="/vps-relay.webp" alt="Network-connected servers in a datacenter rack" width="900" height="600" loading="lazy" decoding="async">
+          <h3><span class="step-index" aria-hidden="true">1</span>Run the relay on your VPS.</h3>
+          <p class="step-plain">The relay is the public part. It accepts traffic on the ports you choose.</p>
+          <p class="step-detail"><strong>In the app:</strong> open Relay setup, enter the VPS hostname, choose the allowed public ports, and export the relay files. Install and start the relay service on the VPS.</p>
+        </li>
+        <li>
+          <img src="/local-service.webp" alt="A small home computer connected to a network switch by an Ethernet cable" width="900" height="600" loading="lazy" decoding="async">
+          <h3><span class="step-index" aria-hidden="true">2</span>Connect your machine to the relay.</h3>
+          <p class="step-plain">The machine hosting your service opens a connection to the relay.</p>
+          <p class="step-detail"><strong>In the app:</strong> sign in on the machine running your service, import the pairing file, and start the background service. <strong>On your VPS:</strong> allow the tunnel port through the firewall.</p>
+        </li>
+        <li>
+          <img src="/remote-client.webp" alt="A player holding a game controller at a desk" width="900" height="600" loading="lazy" decoding="async">
+          <h3><span class="step-index" aria-hidden="true">3</span>Add a forward and share it.</h3>
+          <p class="step-plain">Anyone you send the address to connects with their usual client.</p>
+          <p class="step-detail"><strong>In the app:</strong> add a local IP and port, select TCP or UDP, and choose a public port. <strong>On your VPS:</strong> allow that port through the firewall, then share the relay address shown in the app.</p>
+        </li>
       </ol>
-      <a class="text-link" href="https://dash.forward-it.hackthe.world/?view=guide">Open the setup checklist <span aria-hidden="true">↗</span></a>
+      <a class="text-link" href="https://dash.forward-it.hackthe.world/?view=guide">Open the setup checklist</a>
     </section>
-    <section id="downloads" class="wrap section-block">
-      <div class="downloads-panel">
-      <header class="section-head"><h2>Get the desktop app.</h2><p>Self-hosting is free. You supply the VPS and choose where to run it.</p></header>
-      <div class="download-grid">
-        <article><h3>Windows</h3><p>x64 installer</p><a class="text-link" href="https://dash.forward-it.hackthe.world/?view=downloads#windows">Windows preview builds <span aria-hidden="true">↗</span></a></article>
-        <article><h3>Linux</h3><p>x86_64 and ARM64 packages</p><a class="text-link" href="https://dash.forward-it.hackthe.world/?view=downloads#linux">Linux preview builds <span aria-hidden="true">↗</span></a></article>
-      </div>
-      <p class="small muted">Preview downloads require access to the Forward It GitHub repository.</p>
+    <section id="downloads" class="downloads" aria-labelledby="downloads-title">
+      <div class="wrap downloads-inner">
+        <div class="downloads-copy">
+          <h2 id="downloads-title">Get the desktop app.</h2>
+          <p class="download-note">Preview builds require access to the private Forward It GitHub repository.</p>
+        </div>
+        <div class="download-actions">
+          <a class="button download-button light" href="https://dash.forward-it.hackthe.world/?view=downloads#windows"><span>Windows preview</span><small>x64 installer</small></a>
+          <a class="button download-button outline" href="https://dash.forward-it.hackthe.world/?view=downloads#linux"><span>Linux preview</span><small>x86_64 and ARM64 packages</small></a>
+        </div>
       </div>
     </section>
-    <section id="faq" class="wrap section-block faq">
-      <header class="section-head"><h2>Common questions</h2></header>
-      <div>
-      <details name="questions"><summary>Do I need to open ports on my home router?</summary><p>The agent starts an outbound connection to the VPS. Open the tunnel port and the public forwarding ports on the VPS firewall.</p></details>
-      <details name="questions"><summary>Do my friends need Forward It?</summary><p>They connect using their regular game client, browser, or other client and the public address you share. Forward It runs on the machine hosting the service and on the relay.</p></details>
-      <details name="questions"><summary>What is encrypted?</summary><p>The tunnel between the agent and relay is encrypted. If you need encryption between a public client and your service, use the service’s own TLS or secure protocol.</p></details>
-      <details name="questions"><summary>Can I manage a self-hosted agent from the cloud dashboard?</summary><p>Self-hosted forwarding is managed in the desktop app. Your dashboard can save relay addresses for reference.</p></details>
-      <details name="questions"><summary>What should I check if a forward won’t connect?</summary><p>Check that the relay is running, the correct protocol and port are open on the VPS firewall, and the local service is listening on the configured target address.</p></details>
+    <section id="faq" class="faq wrap" aria-labelledby="faq-title">
+      <h2 id="faq-title">Common questions</h2>
+      <div class="faq-list">
+        <details name="questions"><summary>Do I need to open ports on my home router?</summary><p>No. The app’s background service connects to the VPS. Open the tunnel port and the public forwarding ports on the VPS firewall.</p></details>
+        <details name="questions"><summary>Do my friends need Forward It?</summary><p>No. They connect with their usual game client, browser, or other client using the public address you share. Forward It runs on your machine and on the relay.</p></details>
+        <details name="questions"><summary>Do forwards keep running after I close the app?</summary><p>Yes. The background service keeps them running. Manage forwards in the desktop app. The cloud dashboard saves relay addresses for reference.</p></details>
+        <details name="questions"><summary>What is encrypted?</summary><p>The tunnel between your machine and the relay is encrypted. If you need encryption between a public client and your service, use the service’s own TLS or secure protocol.</p></details>
+        <details name="questions"><summary>What should I check if a forward won’t connect?</summary><p>Check that the relay is running, the correct protocol and port are open on the VPS firewall, and the local service is listening on the configured target address.</p></details>
       </div>
     </section>
   </main>
-  <footer class="site-footer wrap"><a class="brand" href="/"><span class="brand-icon" aria-hidden="true"></span>Forward It</a><a href="https://dash.forward-it.hackthe.world">Cloud dashboard</a></footer>
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <a class="brand" href="/"><span class="brand-icon" aria-hidden="true"></span>Forward It</a>
+      <nav aria-label="Footer navigation">
+        <a href="#setup">How it works</a>
+        <a href="#downloads">Downloads</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://dash.forward-it.hackthe.world">Cloud dashboard</a>
+      </nav>
+    </div>
+  </footer>
   <script type="module" src="/example.js"></script>
 </body>
 </html>
