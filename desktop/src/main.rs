@@ -15,11 +15,17 @@ use backend::{AgentSettings, Clerk, Result, Session, Status};
 use eframe::egui::{self, Color32, Frame, Margin, RichText, Stroke, TextEdit, Vec2};
 use serde_json::{Value, json};
 
-const ACCENT: Color32 = Color32::from_rgb(150, 230, 204);
-const MUTED: Color32 = Color32::from_rgb(156, 175, 186);
-const BACKGROUND: Color32 = Color32::from_rgb(18, 26, 35);
-const SURFACE: Color32 = Color32::from_rgb(25, 37, 48);
-const LINE: Color32 = Color32::from_rgb(45, 62, 73);
+const BACKGROUND: Color32 = Color32::from_rgb(17, 20, 24);
+const SURFACE: Color32 = Color32::from_rgb(27, 31, 37);
+const RAISED: Color32 = Color32::from_rgb(36, 42, 49);
+const CONTROL: Color32 = Color32::from_rgb(52, 62, 71);
+const HOVER: Color32 = Color32::from_rgb(65, 76, 86);
+const LINE: Color32 = Color32::from_rgb(53, 60, 68);
+const TEXT: Color32 = Color32::from_rgb(216, 220, 224);
+const MUTED: Color32 = Color32::from_rgb(163, 171, 179);
+const ACCENT: Color32 = Color32::from_rgb(176, 190, 201);
+const FOCUS: Color32 = Color32::from_rgb(137, 152, 164);
+const WARNING: Color32 = Color32::from_rgb(201, 165, 165);
 
 enum Job {
     Login(Clerk, Option<String>),
@@ -389,7 +395,7 @@ fn field(ui: &mut egui::Ui, label: &str, value: &mut String, hint: &str) {
 }
 
 fn primary(text: &str) -> egui::Button<'_> {
-    egui::Button::new(RichText::new(text).strong().color(BACKGROUND)).fill(ACCENT)
+    egui::Button::new(RichText::new(text).strong()).fill(CONTROL)
 }
 
 fn card() -> Frame {
@@ -420,10 +426,30 @@ fn main() -> eframe::Result {
         },
         Box::new(|cc| {
             let mut visuals = egui::Visuals::dark();
-            visuals.override_text_color = Some(Color32::from_rgb(229, 239, 242));
-            visuals.widgets.inactive.bg_fill = SURFACE;
-            visuals.widgets.hovered.bg_fill = LINE;
-            visuals.selection.bg_fill = Color32::from_rgb(49, 96, 99);
+            visuals.override_text_color = Some(TEXT);
+            visuals.weak_text_color = Some(MUTED);
+            visuals.hyperlink_color = ACCENT;
+            visuals.warn_fg_color = WARNING;
+            visuals.error_fg_color = WARNING;
+            visuals.panel_fill = BACKGROUND;
+            visuals.window_fill = SURFACE;
+            visuals.window_stroke = Stroke::new(1.0, LINE);
+            visuals.extreme_bg_color = BACKGROUND;
+            visuals.faint_bg_color = SURFACE;
+            visuals.code_bg_color = RAISED;
+            visuals.selection.bg_fill = CONTROL;
+            visuals.selection.stroke = Stroke::new(1.0, FOCUS);
+            for (widget, fill) in [
+                (&mut visuals.widgets.noninteractive, SURFACE),
+                (&mut visuals.widgets.inactive, RAISED),
+                (&mut visuals.widgets.hovered, HOVER),
+                (&mut visuals.widgets.active, HOVER),
+                (&mut visuals.widgets.open, CONTROL),
+            ] {
+                widget.bg_fill = fill;
+                widget.weak_bg_fill = fill;
+            }
+            cc.egui_ctx.set_theme(egui::Theme::Dark);
             cc.egui_ctx.set_visuals(visuals);
             cc.egui_ctx.style_mut(|style| {
                 style.spacing.item_spacing = Vec2::new(10.0, 9.0);

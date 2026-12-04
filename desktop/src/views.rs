@@ -1,11 +1,10 @@
 use super::{
-    ACCENT, BACKGROUND, Desktop, ForwardForm, Job, MUTED, Page, SURFACE, card, field, primary,
+    ACCENT, BACKGROUND, Desktop, ForwardForm, Job, MUTED, Page, SURFACE, WARNING, card, field,
+    primary,
 };
 use crate::backend::{Ports, Rule, Session, Status};
-use eframe::egui::{self, Align, Color32, Frame, Layout, Margin, RichText, Vec2};
+use eframe::egui::{self, Align, Frame, Layout, Margin, RichText, Vec2};
 use serde_json::{Value, json};
-
-const AMBER: Color32 = Color32::from_rgb(255, 201, 113);
 
 impl ForwardForm {
     fn edit(rule: &Rule) -> Self {
@@ -138,7 +137,7 @@ impl Desktop {
                         }
                         if !self.notice.is_empty() && self.editor.is_none() {
                             ui.label(RichText::new(&self.notice).color(if self.error {
-                                AMBER
+                                WARNING
                             } else {
                                 ACCENT
                             }));
@@ -301,7 +300,7 @@ impl Desktop {
                     ui.label("Checking the service…");
                 }
                 None => {
-                    ui.label(RichText::new(&self.status_error).color(AMBER));
+                    ui.label(RichText::new(&self.status_error).color(WARNING));
                 }
             }
         });
@@ -380,7 +379,7 @@ impl Desktop {
         });
         if status.pending {
             ui.label(
-                RichText::new("Saved changes are waiting for the tunnel engine.").color(AMBER),
+                RichText::new("Saved changes are waiting for the tunnel engine.").color(WARNING),
             );
         }
         let search = self.filter.trim().to_lowercase();
@@ -420,15 +419,15 @@ impl Desktop {
                 let (status, color) = match rule.status.as_str() {
                     "running" => ("Listening", ACCENT),
                     "paused" => ("Paused", MUTED),
-                    "applying" => ("Applying changes", AMBER),
-                    "engine starting" => ("Engine starting", AMBER),
-                    _ if rule.error.is_some() => ("Relay error", AMBER),
-                    _ => ("Waiting for relay", AMBER),
+                    "applying" => ("Applying changes", WARNING),
+                    "engine starting" => ("Engine starting", WARNING),
+                    _ if rule.error.is_some() => ("Relay error", WARNING),
+                    _ => ("Waiting for relay", WARNING),
                 };
                 ui.label(RichText::new(status).color(color));
             });
             if let Some(error) = &rule.error {
-                ui.label(RichText::new(error).color(AMBER));
+                ui.label(RichText::new(error).color(WARNING));
             }
             let ip = if rule.ip.contains(':') {
                 format!("[{}]", rule.ip)
@@ -539,7 +538,7 @@ impl Desktop {
                 ui.selectable_value(&mut form.udp, true, "UDP");
             });
             if !self.notice.is_empty() && self.error {
-                ui.label(RichText::new(&self.notice).color(AMBER));
+                ui.label(RichText::new(&self.notice).color(WARNING));
             }
             ui.horizontal(|ui| {
                 if ui.add_enabled(!busy, primary("Save forward")).clicked() {
