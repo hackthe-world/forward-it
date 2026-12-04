@@ -5,7 +5,7 @@ import worker from "./worker";
 
 test("Clerk users can manage only their own saved relays", async () => {
   const issuer = "https://above-gelding-9749.clerk.accounts.dev";
-  const origin = "https://dash.forwardit.hackthe.world";
+  const origin = "https://dash.forward-it.hackthe.world";
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const key = await exportJWK(publicKey);
   const realFetch = globalThis.fetch;
