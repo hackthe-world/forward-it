@@ -3,8 +3,12 @@ param([Parameter(Mandatory)][string]$Installer)
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path $Installer).Path
 function Invoke-InstalledProcess([string]$Path, [string]$Arguments) {
-    $process = Start-Process -FilePath $Path -ArgumentList $Arguments -Wait -PassThru
-    if ($process.ExitCode -ne 0) { throw "$Path exited with code $($process.ExitCode)" }
+    $errPath = Join-Path $env:RUNNER_TEMP "forward-it-stderr-$([guid]::NewGuid()).log"
+    $process = Start-Process -FilePath $Path -ArgumentList $Arguments -Wait -PassThru -RedirectStandardError $errPath
+    if ($process.ExitCode -ne 0) {
+        $detail = Get-Content $errPath -Raw
+        throw "$Path $Arguments exited with code $($process.ExitCode). $detail"
+    }
 }
 
 Invoke-InstalledProcess $exe '/S'
