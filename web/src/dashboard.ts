@@ -410,6 +410,25 @@ function showView() {
 }
 
 function wireEvents() {
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy-command]")) {
+    const command = document.getElementById(button.dataset.copyCommand ?? "");
+    if (!navigator.clipboard || !command) continue;
+    button.hidden = false;
+    let reset: number | undefined;
+    button.addEventListener("click", async () => {
+      try {
+        await copyText(command.textContent ?? "");
+        button.textContent = "Copied";
+        setMessage("Commands copied.", "quiet");
+      } catch {
+        button.textContent = "Copy failed";
+        setMessage("Copy failed. Select the commands and copy them manually.", "quiet");
+      }
+      window.clearTimeout(reset);
+      reset = window.setTimeout(() => { button.textContent = "Copy commands"; }, 1600);
+    });
+  }
+
   ui.search.value = state.filter;
   ui.search.addEventListener("input", () => {
     state.filter = ui.search.value;
