@@ -11,7 +11,7 @@ Get the package for your system from [Desktop packages](https://github.com/hackt
 3. On the machine running the local service, open **Forwards**, import the relay's `pairing.json`, and start the background service. Windows prompts for administrator approval when registering the service.
 4. Add a TCP or UDP forward or start from a service preset, then copy its public address. A **Listening** forward has registered with the relay. The target service must be listening on the configured local address.
 
-In **Port forwards**, edit an existing rule, pause it to stop accepting public traffic, or resume it later. **Overview** shows service uptime, tunnel-engine readiness, and which ports the relay allows. Management for a self-hosted machine runs locally in its desktop app.
+In **Port forwards**, edit an existing rule, pause it to stop accepting public traffic, or resume it later. **Overview** shows service uptime, tunnel-engine readiness, and which ports the relay allows. Management runs locally in the desktop app. The [setup guide](https://forward-it.hackthe.world/#setup) fills in every command for your relay hostname, ports and service.
 
 On Linux the background service is enabled for the user's systemd session. On Windows it starts at boot under the Windows Service Control Manager. Closing the desktop app leaves forwards running. The first Clerk account to pair the agent controls its saved configuration.
 
@@ -27,8 +27,8 @@ The GitHub Actions workflow builds the native packages. On Linux, use Go 1.26+, 
 
 The desktop uses a public Clerk OAuth application with only the `openid` scope. Its exact browser callback is `http://127.0.0.1:48734/callback`. The shipped default is the Forward It development instance. A self-hosted operator can enter another public OAuth Client ID and Discovery URL before pairing. Enable PKCE and register that callback in Clerk. The desktop verifies the ID token before pairing and the Go service verifies the enrolled Clerk subject for every management request.
 
-## Marketing site and cloud dashboard
+## Website
 
-The [marketing site](https://forward-it.hackthe.world) and [cloud dashboard](https://dash.forward-it.hackthe.world) are deployed from `web/` through Cloudflare Workers. The dashboard includes a setup guide, preview downloads, and a searchable list of saved relays. It uses Clerk for sign-in and stores relay names and addresses per account in D1. Relay pairing files and credentials stay in the desktop and relay setup.
+The [website](https://forward-it.hackthe.world) is a single static page with the setup guide, downloads and troubleshooting. It's deployed from `web/` as a Cloudflare Worker that serves the static files. There is no hosted service or cloud dashboard. The retired `dash.` hostnames redirect to the matching section of the site.
 
-To build the web assets, run `bun install --frozen-lockfile` and `bun run build` from `web/`. The deployment configuration binds the dashboard database and the two custom domains.
+To build and test it, run `bun install --frozen-lockfile`, `bun run build` and `bun test` from `web/`. `bun run deploy` publishes it.

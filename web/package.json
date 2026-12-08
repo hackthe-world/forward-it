@@ -3,10 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "mkdir -p dist && cp public/* dist/ && bun build src/dashboard.ts src/example.ts --target browser --minify --splitting --outdir dist",
+    "build": "rm -rf dist && mkdir -p dist && cp public/* dist/ && bun build src/site.ts --target browser --minify --outdir dist",
+    "test": "bun test",
     "deploy": "bun run build && bunx wrangler@4.171.0 deploy"
-  },
-  "dependencies": {
-    "jose": "6.2.19"
   }
 }
