@@ -1,389 +1,373 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-type="software" data-radius="sharp" data-ground="sky" data-buttons="tonal" data-motion>
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="L4 forwarding through your own VPS. Forward any TCP or UDP port from a Windows or Linux machine to a public address on a Linux VPS you control. Free and self-hosted, with no router changes.">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#14181e">
-  <link rel="canonical" href="https://forward-it.hackthe.world/">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="/rethink-sans.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/style.css">
-  <script>document.documentElement.classList.add("js")</script>
-  <title>Forward It: L4 forwarding through your own VPS</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Forward It: L4 port forwarding through your own VPS</title>
+<meta name="description" content="A free desktop app for Windows and Linux that forwards TCP and UDP ports to a public port on a Linux server you control.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Forward It: L4 port forwarding through your own VPS">
+<meta property="og:description" content="Forward TCP and UDP ports from your PC to a VPS you control. Free for Windows and Linux.">
+<meta property="og:image" content="https://forward-it.hackthe.world/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#111419">
+<link rel="canonical" href="https://forward-it.hackthe.world/">
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preload" href="/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/assets/system.css">
+<link rel="stylesheet" href="/assets/ui/cards.css">
+<link rel="stylesheet" href="/assets/motion/motion.css">
+<link rel="stylesheet" href="/assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="/assets/layout/layout.css">
+<link rel="stylesheet" href="/assets/icons/icon.css">
+<style>
+:root {
+  --p-bg: #111419; --p-surface: #181c23; --p-ink: #e6e9ee; --p-muted: #9aa3b0;
+  --p-accent: #8eaedb; --p-accent-ink: #111419; --p-action: #8eaedb; --p-action-ink: #111419;
+  --p-inv-bg: #e6e9ee; --p-inv-surface: #d5d8dd; --p-inv-ink: #111419; --p-inv-muted: #585c61;
+  --p-inv-accent: #111419; --p-inv-accent-ink: #e6e9ee; --p-inv-action: #111419; --p-inv-action-ink: #e6e9ee;
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-text: "Outfit", system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 400;
+  --display-tracking: -0.03em;
+  --display-tracking-xl: -0.04em;
+}
+</style>
+<link rel="stylesheet" href="/assets/ui/base.css">
+<link rel="stylesheet" href="/assets/ui/window/fragment.css">
+<link rel="stylesheet" href="/assets/ui/terminal-run/fragment.css">
+<link rel="stylesheet" href="/assets/ui/notify/fragment.css">
+<link rel="stylesheet" href="/assets/diagrams/diagram.css">
+<link rel="stylesheet" href="/home.css">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="/assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="/assets/moments/moments.js">
+<link rel="modulepreload" href="/assets/moments/lib.js">
+<link rel="modulepreload" href="/assets/moments/liquid-type/moment.js">
+<script src="/legacy.js"></script>
 </head>
 <body>
-  <a class="skip" href="#content">Skip to content</a>
+<!-- type: software
+     deal: hero split, nav nav-centre, close close-word, footer footer-dark (redrawn from footer-statement: its lit slab breaks the dark brief), rhythm surface-pairs, buttons tonal, mark dots, grounds hero bg-dots (steps bg-field dropped: a full light field breaks the dark brief)
+     effect: painterly-landscape in the hero frame; card ground: silk-folds on the steps group
+     moments: liquid-type on #router (the statement section) -->
 
-  <header class="top">
-    <div class="wrap top-inner">
-      <a class="brand" href="/" aria-label="Forward It home">
-        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><path d="M8 11h9l-3-3M8 16h12l-3-3M8 21h16l-3-3"/></svg>
-        Forward It
-      </a>
-      <nav aria-label="Main">
-        <a href="#how">How it works</a>
-        <a href="#setup">Setup guide</a>
-        <a href="#faq">Troubleshooting</a>
-        <a class="btn btn-primary" href="#downloads">Download</a>
-      </nav>
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="#top"><span class="mark" data-mark="dots" aria-hidden="true"></span>Forward It</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="#app">App</a></div>
+      <div class="nav__item"><a class="nav__link" href="/setup/">Setup</a></div>
+      <div class="nav__item"><a class="nav__link" href="/help/">Help</a></div>
+      <div class="nav__item"><a class="nav__link" href="https://github.com/hackthe-world/forward-it">Source</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--primary" href="/download/">Download Forward It</a>
     </div>
-  </header>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
 
-  <main id="content" tabindex="-1">
-    <section class="hero wrap" aria-labelledby="hero-title">
-      <h1 id="hero-title">L4 forwarding through your own VPS.</h1>
-      <p class="lead">Forward any TCP or UDP port, like a game server, SSH or a dev app, from your Windows or Linux machine to a public address on a Linux VPS you control. Players and clients connect to the VPS. Your router stays closed, and no service of ours sits in the path.</p>
-      <div class="hero-actions">
-        <a class="btn btn-primary" href="#downloads">Download for Windows or Linux</a>
-        <a class="btn btn-ghost" href="#setup">Read the setup guide</a>
+<main id="top">
+    <section class="hero hero--split bg-dots" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text grid hero__grid">
+      <div class="hero__text span-5">
+        <p class="hero__kicker"><span class="dot" aria-hidden="true"></span>Version 0.3.1 for Windows and Linux</p>
+        <h1 id="hero-h">L4 forwarding through your own VPS</h1>
+        <p class="hero__lead">Expose any TCP or UDP port on your PC through an frp relay on a VPS you control: one outbound TLS tunnel, nothing hosted by us.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="/download/">Download Forward It<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="/setup/">Read the setup guide</a></div>
       </div>
-
-      <figure class="route" aria-labelledby="route-caption">
-        <figcaption id="route-caption" class="sr-only">How a connection reaches your service</figcaption>
-        <ol class="hops" role="list">
-          <li class="hop">
-            <span class="hop-who">Anyone you share with</span>
-            <span class="hop-what">Game client, browser, ssh</span>
-          </li>
-          <li class="link link-public" aria-hidden="true"><span><b data-v="proto">TCP</b> to the VPS</span></li>
-          <li class="hop hop-relay">
-            <span class="hop-who">Your VPS runs the relay</span>
-            <code class="hop-addr" data-v="addr">relay.example.com:20000</code>
-          </li>
-          <li class="link link-tunnel" aria-hidden="true"><span>TLS tunnel on <b data-v="tunnel">7000</b>/tcp, opened outbound by your machine</span></li>
-          <li class="hop">
-            <span class="hop-who">Your machine runs <span data-v="svc">Minecraft Java</span></span>
-            <code class="hop-local">127.0.0.1:<span data-v="local">25565</span></code>
-          </li>
-        </ol>
-        <div class="route-controls" data-js>
-          <fieldset class="seg">
-            <legend>Service</legend>
-            <label><input type="radio" name="hero-preset" value="java" checked><span>Minecraft Java</span></label>
-            <label><input type="radio" name="hero-preset" value="bedrock"><span>Bedrock</span></label>
-            <label><input type="radio" name="hero-preset" value="ssh"><span>SSH</span></label>
-            <label><input type="radio" name="hero-preset" value="web"><span>Dev server</span></label>
-          </fieldset>
-          <label class="field field-inline">
-            <span>Your relay hostname or IP</span>
-            <input type="text" data-bind="host" value="relay.example.com" autocomplete="off" spellcheck="false" autocapitalize="none" inputmode="url">
-          </label>
+      <div class="hero__media frame frame--split span-6 start-7" data-fx="painterly-landscape" data-fx-seed="7" data-fx-palette='{"bg":"#c6d3df","surface":"#d6e0e9","ink":"#25303a","accent":"#7f9fbd"}' data-fx-params='{"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62}' role="img" aria-label="Forward It's port forwards: minecraft-java listening on 203.0.113.24:20000, three more forwards waiting or paused">
+        <div class="stage stage--fade-br">
+          <div class="at-corner to-edge" style="--ax:56px;--ay:56px" data-ui-loop>
+            <div class="ui ui-panel ui-win" data-ui="window" data-open="Waiting" data-work="Applying" data-done="Listening">
+              <div class="ui-win__bar">
+                <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="ui-win__crumb"><span class="mark ui-brand" data-mark="dots" aria-hidden="true"></span>Forward It <i>/</i> <b>Port forwards</b></span>
+                <span class="ui-spacer"></span>
+                <span class="ui-win__search" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-win__ph">Search</span><span class="ui-kbd">/</span></span>
+              </div>
+              <div class="ui-win__body">
+                <nav class="ui-win__side" aria-hidden="true">
+                  <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>Overview</span>
+                  <span class="ui-win__nav is-on"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>Port forwards<em>4</em></span>
+                  <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="4" rx="1"/><rect x="2.5" y="9" width="11" height="4" rx="1"/></svg>Relay setup</span>
+                  <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M6.6 6.4a1.5 1.5 0 1 1 2 1.4c-.4.2-.6.5-.6.9v.4M8 11h.01"/></svg>Help</span>
+                </nav>
+                <div class="ui-win__main">
+                  <div class="ui-win__cols" aria-hidden="true"><span>Forward</span><span>Route</span><span>Status</span><span>Proto</span></div>
+                  <ul class="ui-win__rows">
+                    <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">MJ</span><span class="ui-win__who">minecraft-java</span><span class="ui-win__sub">25565 to 20000</span><span class="ui-win__st" data-st>Waiting</span><span class="ui-win__age">TCP</span></li>
+                    <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">MB</span><span class="ui-win__who">minecraft-bedrock</span><span class="ui-win__sub">19132 to 20001</span><span class="ui-win__st" data-st>Waiting</span><span class="ui-win__age">UDP</span></li>
+                    <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">SH</span><span class="ui-win__who">ssh</span><span class="ui-win__sub">22 to 20022</span><span class="ui-win__st is-done" data-st>Listening</span><span class="ui-win__age">TCP</span></li>
+                    <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">DW</span><span class="ui-win__who">dev-web</span><span class="ui-win__sub">3000 to 20080</span><span class="ui-win__st is-you" data-st>Paused</span><span class="ui-win__age">TCP</span></li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="at-over" style="--bx:24px;--by:40px">
+            <div class="ui ui-notify" data-ui="notify">
+              <ul class="ui-notify__list" data-notify-list>
+                <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-note__text"><span class="ui-note__title">Public address copied<time>now</time></span><span class="ui-note__body">203.0.113.24:20000</span></span></li>
+              </ul>
+            </div>
+          </div>
         </div>
-        <p class="route-note" data-js>The setup guide fills in your hostname, ports and service in every command.</p>
-      </figure>
-    </section>
-
-    <section id="how" class="band" aria-labelledby="how-title">
-      <div class="wrap how">
-        <div class="how-copy">
-          <h2 id="how-title">How it works</h2>
-          <p>Home routers block incoming connections, and many ISPs share one public IP across customers. Forward It works around both by reversing the direction. The app on your machine opens a connection <em>out</em> to a small relay on your VPS and keeps it open. When someone connects to the VPS on a public port, the relay sends that traffic back down the open connection to your service.</p>
-          <p>You need three things:</p>
-          <ul class="needs">
-            <li><strong>A Linux VPS</strong> with systemd, a public IPv4 address, and SSH access with sudo. x86_64 or ARM64. The smallest plan from most providers is enough. Bandwidth is the cost to watch, because all player traffic passes through it.</li>
-            <li><strong>The machine running your service</strong>, on Windows 10 or 11 (x64) or desktop Linux (x86_64 or ARM64).</li>
-            <li><strong>The service itself</strong>, already reachable from that machine, such as a Minecraft server on <code>127.0.0.1:25565</code>.</li>
-          </ul>
-          <p>A domain name is optional. Point an A record at the VPS (and AAAA for IPv6), or share the IP address.</p>
-        </div>
-        <dl class="spec" aria-label="Technical details">
-          <div><dt>Tunnel</dt><dd><a href="https://github.com/fatedier/frp">frp</a> 0.71.1. TLS is required and the agent authenticates with a per-relay token. One outbound TCP connection to the tunnel port, 7000 by default.</dd></div>
-          <div><dt>Protocols</dt><dd>TCP and UDP. The relay listens on IPv4 and IPv6 (<code>::</code>) or IPv4 only (<code>0.0.0.0</code>).</dd></div>
-          <div><dt>Relay</dt><dd><code>forwarditd relay run</code> under systemd as an unprivileged <code>forward-it</code> user. It accepts public ports only from the range you set when you create it.</dd></div>
-          <div><dt>Agent</dt><dd>A background service. On Linux it's a systemd user unit, and on Windows a service that starts at boot. Forwards keep running when the app is closed.</dd></div>
-          <div><dt>Control</dt><dd>The desktop app manages the agent through a loopback-only API on the same machine. There is no remote control surface.</dd></div>
-          <div><dt>Credentials</dt><dd><code>pairing.json</code> holds the relay's address, certificate and token. It stays on your machine. The relay key never leaves the VPS.</dd></div>
-        </dl>
       </div>
-    </section>
+    </div></div>
+  </section>
 
-    <section id="setup" class="wrap guide" aria-labelledby="setup-title">
-      <header class="guide-head">
-        <h2 id="setup-title">Setup guide</h2>
-        <p>From a fresh VPS to an address you can share, in about fifteen minutes. Enter your details once and every command and field below uses them.</p>
-      </header>
-
-      <div class="guide-grid">
-        <aside class="config" aria-labelledby="config-title" data-js>
-          <div class="config-inner">
-            <h3 id="config-title">Your setup</h3>
-            <label class="field"><span>Relay hostname or IP</span>
-              <input type="text" data-bind="host" value="relay.example.com" autocomplete="off" spellcheck="false" autocapitalize="none" inputmode="url"></label>
-            <div class="field-row">
-              <label class="field"><span>SSH user</span>
-                <input type="text" data-bind="user" value="root" autocomplete="off" spellcheck="false" autocapitalize="none"></label>
-              <label class="field"><span>VPS CPU</span>
-                <select data-bind="arch"><option value="amd64">x86_64</option><option value="arm64">ARM64</option></select></label>
-            </div>
-            <div class="field-row">
-              <label class="field"><span>Tunnel port</span>
-                <input type="text" data-bind="tunnel" value="7000" inputmode="numeric" autocomplete="off"></label>
-              <label class="field"><span>Public port range</span>
-                <input type="text" data-bind="range" value="20000-20100" autocomplete="off" spellcheck="false"></label>
-            </div>
-            <label class="field"><span>Service</span>
-              <select data-bind="preset">
-                <option value="java">Minecraft Java</option>
-                <option value="bedrock">Minecraft Bedrock</option>
-                <option value="ssh">SSH</option>
-                <option value="web">Development server</option>
-                <option value="custom">Something else</option>
-              </select></label>
-            <div class="field-row field-row-3">
-              <label class="field"><span>Protocol</span>
-                <select data-bind="proto"><option>TCP</option><option>UDP</option></select></label>
-              <label class="field"><span>Local port</span>
-                <input type="text" data-bind="local" value="25565" inputmode="numeric" autocomplete="off"></label>
-              <label class="field"><span>Public port</span>
-                <input type="text" data-bind="pub" value="20000" inputmode="numeric" autocomplete="off"></label>
-            </div>
-            <p class="config-warn" id="config-warn" role="status"></p>
-            <nav class="toc" aria-label="Guide steps">
-              <a href="#step-install">1. Install the app</a>
-              <a href="#step-relay">2. Create the relay</a>
-              <a href="#step-firewall">3. Open the firewall</a>
-              <a href="#step-pair">4. Pair this machine</a>
-              <a href="#step-forward">5. Add the forward</a>
-              <a href="#step-test">6. Test and share</a>
-            </nav>
-          </div>
-        </aside>
-
-        <ol class="steps" role="list">
-          <li id="step-install" class="step">
-            <h3><span class="n" aria-hidden="true">1</span>Install the app on the machine running your service</h3>
-            <p>Get the build for your system from <a href="#downloads">Downloads</a> and install it. On Windows, approve the administrator prompt so the installer can register the background service.</p>
-            <p>Check that your service works locally before going further. For <span data-v="svc">Minecraft Java</span>, connect to <code>127.0.0.1:<span data-v="local">25565</span></code> from the same machine. If that fails, the tunnel won't fix it.</p>
-          </li>
-
-          <li id="step-relay" class="step">
-            <h3><span class="n" aria-hidden="true">2</span>Create the relay on your VPS</h3>
-            <p>Both options install the same relay. Use the app if you'd rather fill in a form. Use the shell if you live in SSH anyway. You also need the Linux archive for the VPS's CPU, <code>forward-it-linux-<span data-v="arch">amd64</span>.tar.gz</code>, on the machine you copy from.</p>
-
-            <div class="tabs" data-tabs>
-              <div class="tablist" role="tablist" aria-label="How to create the relay" data-js>
-                <button type="button" role="tab" id="tab-app" aria-controls="panel-app" aria-selected="true">Export from the app</button>
-                <button type="button" role="tab" id="tab-shell" aria-controls="panel-shell" aria-selected="false" tabindex="-1">Everything in the shell</button>
-              </div>
-
-              <div class="panel" role="tabpanel" id="panel-app" aria-labelledby="tab-app">
-                <h4 class="panel-title">Export from the app</h4>
-                <p>Open Forward It, sign in, and go to <strong>Relay setup</strong>. Fill in:</p>
-                <dl class="fields">
-                  <div><dt>Public hostname or IP</dt><dd><code data-v="host">relay.example.com</code></dd></div>
-                  <div><dt>Agent tunnel port</dt><dd><code data-v="tunnel">7000</code></dd></div>
-                  <div><dt>Allowed forwarding ports</dt><dd><code data-v="range">20000-20100</code></dd></div>
-                  <div><dt>Listen on IPv4 and IPv6</dt><dd>On if the VPS has a public IPv6 address</dd></div>
-                </dl>
-                <p>Select <strong>Export relay files…</strong> and pick a folder. You get <code>forward-it-relay/</code> with four files. Three go to the VPS. <code>pairing.json</code> stays here and is private, because anyone holding it can register forwards on your relay.</p>
-                <div class="cmd">
-                  <div class="cmd-head"><span>On this machine, in the folder with the archive and <code>forward-it-relay/</code></span><button type="button" class="copy" data-copy hidden>Copy</button></div>
-<pre><code>scp forward-it-linux-<span data-v="arch">amd64</span>.tar.gz <span data-v="user">root</span>@<span data-v="scphost">relay.example.com</span>:
-cd forward-it-relay
-scp frps.json relay.pem relay.key <span data-v="user">root</span>@<span data-v="scphost">relay.example.com</span>:</code></pre>
-                </div>
-                <div class="cmd">
-                  <div class="cmd-head"><span>On the VPS</span><button type="button" class="copy" data-copy hidden>Copy</button></div>
-<pre><code>tar -xzf forward-it-linux-<span data-v="arch">amd64</span>.tar.gz
-getent passwd forward-it &gt;/dev/null || sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin forward-it
-sudo install -d -m 0755 /opt/forward-it
-sudo install -m 0755 forward-it-linux-<span data-v="arch">amd64</span>/forwarditd forward-it-linux-<span data-v="arch">amd64</span>/frps /opt/forward-it/
-sudo install -m 0644 forward-it-linux-<span data-v="arch">amd64</span>/forward-it-relay.service /etc/systemd/system/
-sudo install -d -o forward-it -g forward-it -m 0700 /var/lib/forward-it /var/lib/forward-it/relay
-sudo install -o forward-it -g forward-it -m 0600 frps.json relay.pem relay.key /var/lib/forward-it/relay/
-rm frps.json relay.pem relay.key
-sudo systemctl daemon-reload
-sudo systemctl enable --now forward-it-relay</code></pre>
-                </div>
-              </div>
-
-              <div class="panel" role="tabpanel" id="panel-shell" aria-labelledby="tab-shell">
-                <h4 class="panel-title">Everything in the shell</h4>
-                <p><code>forwarditd relay init</code> generates the certificate, token and <code>pairing.json</code> on the VPS. You then copy <code>pairing.json</code> back to your machine.</p>
-                <div class="cmd">
-                  <div class="cmd-head"><span>On this machine</span><button type="button" class="copy" data-copy hidden>Copy</button></div>
-<pre><code>scp forward-it-linux-<span data-v="arch">amd64</span>.tar.gz <span data-v="user">root</span>@<span data-v="scphost">relay.example.com</span>:</code></pre>
-                </div>
-                <div class="cmd">
-                  <div class="cmd-head"><span>On the VPS</span><button type="button" class="copy" data-copy hidden>Copy</button></div>
-<pre><code>tar -xzf forward-it-linux-<span data-v="arch">amd64</span>.tar.gz
-getent passwd forward-it &gt;/dev/null || sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin forward-it
-sudo install -d -m 0755 /opt/forward-it
-sudo install -m 0755 forward-it-linux-<span data-v="arch">amd64</span>/forwarditd forward-it-linux-<span data-v="arch">amd64</span>/frps /opt/forward-it/
-sudo install -m 0644 forward-it-linux-<span data-v="arch">amd64</span>/forward-it-relay.service /etc/systemd/system/
-sudo install -d -o forward-it -g forward-it -m 0700 /var/lib/forward-it
-sudo /opt/forward-it/forwarditd relay init --dir /var/lib/forward-it/relay \
-  --host <span data-v="host">relay.example.com</span> --tunnel-port <span data-v="tunnel">7000</span> --ports <span data-v="range">20000-20100</span>
-sudo chown -R forward-it:forward-it /var/lib/forward-it/relay
-sudo systemctl daemon-reload
-sudo systemctl enable --now forward-it-relay
-sudo install -m 0600 -o "$USER" /var/lib/forward-it/relay/pairing.json ~/pairing.json</code></pre>
-                </div>
-                <div class="cmd">
-                  <div class="cmd-head"><span>Back on this machine</span><button type="button" class="copy" data-copy hidden>Copy</button></div>
-<pre><code>scp <span data-v="user">root</span>@<span data-v="scphost">relay.example.com</span>:pairing.json .
-ssh <span data-v="user">root</span>@<span data-v="host">relay.example.com</span> rm pairing.json</code></pre>
-                </div>
-                <p class="aside">The relay listens on IPv4 and IPv6 by default. On an IPv4-only VPS, add <code>--bind 0.0.0.0</code> to <code>relay init</code>.</p>
-              </div>
-            </div>
-
-            <div class="cmd">
-              <div class="cmd-head"><span>Check the relay on the VPS</span><button type="button" class="copy" data-copy hidden>Copy</button></div>
-<pre><code>systemctl status forward-it-relay --no-pager
-sudo ss -tlnp | grep ':<span data-v="tunnel">7000</span> '</code></pre>
-            </div>
-            <p class="aside">Expect <code>active (running)</code> and <code>frps</code> listening on the tunnel port. Logged in as root on a minimal image without sudo? Drop the <code>sudo</code> prefixes, or <code>apt install sudo</code> first.</p>
-          </li>
-
-          <li id="step-firewall" class="step">
-            <h3><span class="n" aria-hidden="true">3</span>Open the firewall on the VPS</h3>
-            <p>Allow two ports in: the tunnel port for your machine and the public port for your players.</p>
-            <dl class="fields">
-              <div><dt>Tunnel</dt><dd><code><span data-v="tunnel">7000</span>/tcp</code></dd></div>
-              <div><dt>Public</dt><dd><code><span data-v="pub">20000</span>/<span data-v="protol">tcp</span></code></dd></div>
-            </dl>
-            <div class="cmd-pair">
-              <div class="cmd">
-                <div class="cmd-head"><span>Ubuntu and Debian (ufw)</span><button type="button" class="copy" data-copy hidden>Copy</button></div>
-<pre><code>sudo ufw allow <span data-v="tunnel">7000</span>/tcp
-sudo ufw allow <span data-v="pub">20000</span>/<span data-v="protol">tcp</span></code></pre>
-              </div>
-              <div class="cmd">
-                <div class="cmd-head"><span>Fedora, RHEL, Rocky (firewalld)</span><button type="button" class="copy" data-copy hidden>Copy</button></div>
-<pre><code>sudo firewall-cmd --permanent --add-port=<span data-v="tunnel">7000</span>/tcp
-sudo firewall-cmd --permanent --add-port=<span data-v="pub">20000</span>/<span data-v="protol">tcp</span>
-sudo firewall-cmd --reload</code></pre>
-              </div>
-            </div>
-            <p>Most cloud providers also have a firewall in their web console, separate from the one on the VPS. Add the same two rules there. Planning several forwards? Open the whole range instead: <code>sudo ufw allow <span data-v="rangeufw">20000:20100</span>/<span data-v="protol">tcp</span></code>.</p>
-          </li>
-
-          <li id="step-pair" class="step">
-            <h3><span class="n" aria-hidden="true">4</span>Pair this machine with the relay</h3>
-            <p>In Forward It, open <strong>Overview</strong>, select <strong>Import pairing file…</strong> and choose <code>pairing.json</code>. The app registers the background service and starts it.</p>
-            <p>Overview should read <samp>Service running · tunnel engine ready</samp> and list the relay's port range. If the service stays stopped, select <strong>Start service</strong>.</p>
-          </li>
-
-          <li id="step-forward" class="step">
-            <h3><span class="n" aria-hidden="true">5</span>Add the forward</h3>
-            <p>Open <strong>Port forwards</strong>, select <strong>New forward</strong>, then <strong>Use a preset</strong> and pick <span data-v="presetlabel">Minecraft Java · TCP 25565</span>. Check the fields and save.</p>
-            <dl class="fields">
-              <div><dt>Name</dt><dd><code data-v="name">minecraft-java</code></dd></div>
-              <div><dt>Target IP</dt><dd><code>127.0.0.1</code></dd></div>
-              <div><dt>Target port</dt><dd><code data-v="local">25565</code></dd></div>
-              <div><dt>Public port</dt><dd><code data-v="pub">20000</code></dd></div>
-              <div><dt>Protocol</dt><dd><code data-v="proto">TCP</code></dd></div>
-            </dl>
-            <p>The status changes to <samp class="ok">Listening</samp> once the relay accepts the forward. Target IP is <code>127.0.0.1</code> when the service runs on this machine. To reach another device on your network, use its LAN address instead.</p>
-          </li>
-
-          <li id="step-test" class="step">
-            <h3><span class="n" aria-hidden="true">6</span>Test from outside, then share</h3>
-            <p>Test from a different network, such as a phone hotspot. From inside your own network, some routers handle the round trip differently.</p>
-            <div class="cmd" data-tcp-only>
-              <div class="cmd-head"><span>From any machine on another network</span><button type="button" class="copy" data-copy hidden>Copy</button></div>
-<pre><code>nc -vz <span data-v="host">relay.example.com</span> <span data-v="pub">20000</span></code></pre>
-            </div>
-            <p class="aside" data-udp-only hidden><code>nc</code> can't confirm UDP. Test with the real client.</p>
-            <div class="share">
-              <span>Address to share</span>
-              <code data-v="addr">relay.example.com:20000</code>
-              <button type="button" class="copy" data-copy-value="addr" hidden>Copy</button>
-            </div>
-          </li>
-        </ol>
+  <section class="section" id="app" aria-labelledby="app-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <h2 id="app-h" class="span-5">Every forward in one app window</h2>
+        <div class="span-6 start-7 stack-4">
+          <p class="muted">Set a target IP and port, TCP or UDP, and a public port from the relay&#8217;s range. The agent applies it to the tunnel and shows the endpoint to share.</p>
+          <a class="link" href="/setup/#step-forward">See how a forward is set up</a>
+        </div>
       </div>
-    </section>
-
-    <section id="downloads" class="band" aria-labelledby="downloads-title">
-      <div class="wrap">
-        <header class="section-head">
-          <h2 id="downloads-title">Downloads</h2>
-          <p>Version 0.3.1 preview, from the <a href="https://github.com/hackthe-world/forward-it/releases/latest">latest GitHub release</a>. Check files against <a href="https://github.com/hackthe-world/forward-it/releases/latest/download/SHA256SUMS">SHA256SUMS</a>.</p>
-        </header>
-        <div class="dl-table" role="table" aria-label="Downloads">
-          <div class="dl-row dl-header" role="row">
-            <span role="columnheader">System</span><span role="columnheader">File</span><span role="columnheader">Install</span>
-          </div>
-          <div class="dl-row" role="row" id="windows">
-            <span role="cell" class="dl-os">Windows 10 or 11<small>x64</small></span>
-            <span role="cell"><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/Forward-It-Windows-x64.exe"><code>Forward-It-Windows-x64.exe</code></a></span>
-            <span role="cell">Run the installer and approve the administrator prompt. The background service starts at boot.</span>
-          </div>
-          <div class="dl-row" role="row" id="linux">
-            <span role="cell" class="dl-os">Linux<small>x86_64</small></span>
-            <span role="cell"><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it_0.3.1_amd64.deb"><code>forward-it_0.3.1_amd64.deb</code></a><small><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it-linux-amd64.tar.gz"><code>forward-it-linux-amd64.tar.gz</code></a></small></span>
-            <span role="cell"><code>sudo apt install ./forward-it_0.3.1_amd64.deb</code><small>The .deb needs glibc 2.39 or later, such as Ubuntu 24.04 or Debian 13. Elsewhere, unpack the archive and run <code>./forward-it</code>.</small></span>
-          </div>
-          <div class="dl-row" role="row">
-            <span role="cell" class="dl-os">Linux<small>ARM64</small></span>
-            <span role="cell"><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it_0.3.1_arm64.deb"><code>forward-it_0.3.1_arm64.deb</code></a><small><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it-linux-arm64.tar.gz"><code>forward-it-linux-arm64.tar.gz</code></a></small></span>
-            <span role="cell"><code>sudo apt install ./forward-it_0.3.1_arm64.deb</code><small>Same requirements as x86_64. Needs a graphical session and a systemd user manager.</small></span>
+      <div class="ui app fill" role="img" aria-label="The Forward It window: nine port forwards listed beside the open minecraft-java forward with its target, public port and protocol" data-ui-pause-host>
+        <div class="app__pane app__pane--list">
+          <div class="ui ui-panel ui-win" data-ui="window" data-ui-still data-open="Waiting" data-work="Applying" data-done="Listening">
+            <div class="ui-win__bar">
+              <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="ui-win__crumb"><span class="mark ui-brand" data-mark="dots" aria-hidden="true"></span>Forward It <i>/</i> <b>Port forwards</b></span>
+              <span class="ui-spacer"></span>
+              <span class="ui-win__search" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-win__ph">Search</span><span class="ui-kbd">/</span></span>
+            </div>
+            <div class="ui-win__body">
+              <nav class="ui-win__side" aria-hidden="true">
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>Overview</span>
+                <span class="ui-win__nav is-on"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>Forwards<em>9</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="4" rx="1"/><rect x="2.5" y="9" width="11" height="4" rx="1"/></svg>Relay</span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M6.6 6.4a1.5 1.5 0 1 1 2 1.4c-.4.2-.6.5-.6.9v.4M8 11h.01"/></svg>Help</span>
+              </nav>
+              <div class="ui-win__main">
+                <div class="ui-win__cols" aria-hidden="true"><span>Forward</span><span>Route</span><span>Status</span><span>Proto</span></div>
+                <ul class="ui-win__rows">
+                  <li class="ui-win__row is-sel" data-row><span class="ui-avatar" data-tone="4">MJ</span><span class="ui-win__who">minecraft-java</span><span class="ui-win__sub">25565 to 20000</span><span class="ui-win__st is-done" data-st>Listening</span><span class="ui-win__age">TCP</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">MB</span><span class="ui-win__who">minecraft-bedrock</span><span class="ui-win__sub">19132 to 20001</span><span class="ui-win__st is-done" data-st>Listening</span><span class="ui-win__age">UDP</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">SH</span><span class="ui-win__who">ssh</span><span class="ui-win__sub">22 to 20022</span><span class="ui-win__st is-done" data-st>Listening</span><span class="ui-win__age">TCP</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">DW</span><span class="ui-win__who">dev-web</span><span class="ui-win__sub">3000 to 20080</span><span class="ui-win__st is-you" data-st>Paused</span><span class="ui-win__age">TCP</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">VH</span><span class="ui-win__who">valheim</span><span class="ui-win__sub">2456 to 20030</span><span class="ui-win__st is-done" data-st>Listening</span><span class="ui-win__age">UDP</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">TR</span><span class="ui-win__who">terraria</span><span class="ui-win__sub">7777 to 20031</span><span class="ui-win__st" data-st>Waiting</span><span class="ui-win__age">TCP</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">FC</span><span class="ui-win__who">factorio</span><span class="ui-win__sub">34197 to 20032</span><span class="ui-win__st is-done" data-st>Listening</span><span class="ui-win__age">UDP</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">JF</span><span class="ui-win__who">jellyfin</span><span class="ui-win__sub">8096 to 20040</span><span class="ui-win__st is-you" data-st>Paused</span><span class="ui-win__age">TCP</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">PG</span><span class="ui-win__who">postgres-dev</span><span class="ui-win__sub">5432 to 20054</span><span class="ui-win__st is-done" data-st>Listening</span><span class="ui-win__age">TCP</span></li>
+                </ul>
+              </div>
+            </div>
           </div>
         </div>
-        <p class="dl-note">The Linux archives also contain the relay: <code>forwarditd</code>, <code>frps</code> and <code>forward-it-relay.service</code>. Copy the one matching your VPS's CPU to the VPS. Not sure which? Run <code>uname -m</code>. <code>x86_64</code> means amd64, <code>aarch64</code> means arm64.</p>
-        <a class="btn btn-primary" href="https://github.com/hackthe-world/forward-it/releases/latest">All files on GitHub Releases</a>
+        <div class="app__pane app__pane--open">
+          <div class="ui ui-panel fi-edit">
+            <div class="ui-head"><span class="ui-title">Edit forward</span><span class="ui-spacer"></span><span class="ui-chip ui-chip--accent">Listening</span></div>
+            <div class="fi-edit__body">
+              <div class="fi-field"><span class="fi-field__label">Name</span><span class="fi-field__box">minecraft-java</span></div>
+              <div class="fi-field"><span class="fi-field__label">Target IP</span><span class="fi-field__box">127.0.0.1</span></div>
+              <div class="fi-edit__two">
+                <div class="fi-field"><span class="fi-field__label">Target port</span><span class="fi-field__box">25565</span></div>
+                <div class="fi-field"><span class="fi-field__label">Public port</span><span class="fi-field__box">20000</span><span class="fi-field__hint">Allowed on this relay: 20000 to 20100</span></div>
+              </div>
+              <div class="fi-proto"><span class="fi-field__label">Protocol</span><span class="fi-seg"><b>TCP</b><span>UDP</span></span></div>
+              <div class="fi-share">
+                <span class="fi-field__label">Address to share</span>
+                <span class="fi-share__row"><span class="fi-share__addr">203.0.113.24:20000</span><span class="ui-btn ui-btn--sm">Copy address</span></span>
+              </div>
+              <div class="fi-edit__actions"><span class="ui-btn ui-btn--accent">Save forward</span><span class="ui-btn">Pause</span><span class="ui-btn ui-btn--quiet">Remove</span></div>
+            </div>
+          </div>
+        </div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section id="faq" class="wrap faq" aria-labelledby="faq-title">
-      <h2 id="faq-title">Troubleshooting</h2>
-      <p class="faq-intro">Find the status the app shows next to the forward.</p>
-      <dl class="status-table" id="troubleshoot">
-        <div>
-          <dt><samp class="warn">Waiting for relay</samp></dt>
-          <dd>Your machine can't reach the relay. Check that the service is running on the VPS and that <code><span data-v="tunnel">7000</span>/tcp</code> is open in both firewalls. From this machine, <code>nc -vz <span data-v="host">relay.example.com</span> <span data-v="tunnel">7000</span></code> should connect.</dd>
-        </div>
-        <div>
-          <dt><samp class="bad">Relay error</samp></dt>
-          <dd>The relay rejected the connection or the forward. Read its log on the VPS: <code>sudo journalctl -u forward-it-relay -n 50 --no-pager</code>. A public port outside the range or already used by another forward is the usual cause.</dd>
-        </div>
-        <div>
-          <dt><samp>Engine starting</samp> or <samp>Applying changes</samp></dt>
-          <dd>The background service is restarting the tunnel with new settings. These clear within a few seconds. If one persists, stop and start the service from <strong>Overview</strong>.</dd>
-        </div>
-        <div>
-          <dt><samp class="ok">Listening</samp>, but clients time out</dt>
-          <dd>The relay side is working. Check the public port and its protocol in both VPS firewalls, then the forward's target IP and port. Confirm the service still answers locally, and that you tested from another network.</dd>
-        </div>
-        <div>
-          <dt>Works over IPv4, fails over IPv6</dt>
-          <dd>The VPS needs a public IPv6 address and an AAAA record. The relay must listen on <code>::</code>, which is the default for the shell route and the <strong>Listen on IPv4 and IPv6</strong> option in the app. Add the firewall rules for IPv6 too.</dd>
-        </div>
-        <div>
-          <dt><samp>Paused</samp></dt>
-          <dd>You paused the forward, so the relay stopped accepting traffic for it. Select <strong>Resume</strong>.</dd>
-        </div>
+  <section class="section" id="steps" style="--hm: 2" aria-labelledby="steps-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="steps-h">Set up Forward It in 3 steps</h2>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-4">
+          <span class="step-num">1</span>
+          <h3>Install the Forward It relay</h3>
+          <p><code>forwarditd relay init</code> writes frps.json, the TLS key pair and pairing.json.</p>
+          <div class="panel" data-fx="silk-folds" data-fx-seed="31" data-fx-palette='{"bg":"#c6d3df","surface":"#d6e0e9","ink":"#25303a","accent":"#7f9fbd"}' data-fx-params='{"tone":1,"speed":0,"drift":0}'>
+            <div class="stage">
+              <div class="at-rise fit" style="--fit-max:440px;--ax:max(24px, 50% - 220px);--ay:36px;--ay-sm:24px" data-ui-loop>
+                <div class="ui ui-panel ui-term" data-ui="terminal-run">
+                  <div class="ui-term__head">
+                    <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <span class="ui-term__title">root@relay</span>
+                    <span class="ui-meta">bash</span>
+                  </div>
+                  <div class="ui-term__screen" data-term-screen>
+                    <div class="ui-term__track" data-term-track>
+                      <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">~</span><span class="ui-term__sig">#</span><span class="ui-term__typed" data-term-cmd>forwarditd relay init</span></div>
+                      <div class="ui-term__ln ui-term__meter" data-term-out data-term-meter><span class="ui-term__bar" style="--p:1"><i></i></span><span class="ui-term__count" data-term-count>4 of 4 files</span></div>
+                      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">relay.key</span><span class="ui-term__n">stays here</span><span class="ui-term__t">0600</span></div>
+                      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">relay.pem</span><span class="ui-term__n">TLS cert</span><span class="ui-term__t">0644</span></div>
+                      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">frps.json</span><span class="ui-term__n">7000/tcp</span><span class="ui-term__t">0600</span></div>
+                      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">pairing.json</span><span class="ui-term__n">for the app</span><span class="ui-term__t">0600</span></div>
+                      <div class="ui-term__ln ui-term__gap" data-term-out aria-hidden="true"></div>
+                      <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">Public ports</span><span class="ui-term__val">20000 to 20100</span></div>
+                      <div class="ui-term__ln ui-term__done" data-term-out data-term-done><span class="ui-term__ok"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.3 2.4 2.4 4.6-5"/></svg></span><b>Relay ready</b><span class="ui-term__dim">203.0.113.24</span></div>
+                      <div class="ui-term__ln ui-term__cmd" data-term-next><span class="ui-term__cwd">~</span><span class="ui-term__sig">#</span><span class="ui-term__typed"></span><i class="ui-term__caret" aria-hidden="true"></i></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-4">
+          <span class="step-num">2</span>
+          <h3>Pair the app with your relay</h3>
+          <p>Import pairing.json. The agent runs as a system service and dials the relay on 7000/tcp.</p>
+          <div class="panel" data-fx="silk-folds" data-fx-seed="47" data-fx-palette='{"bg":"#c6d3df","surface":"#d6e0e9","ink":"#25303a","accent":"#7f9fbd"}' data-fx-params='{"tone":1,"speed":0,"drift":0}'>
+            <div class="stage stage--fade-b">
+              <div class="at-rise fit" style="--fit-max:380px;--ax:max(24px, 50% - 190px);--ay:36px;--ay-sm:24px">
+                <div class="ui ui-panel fi-over">
+                  <div class="ui-head"><span class="ui-title">Background service</span><span class="ui-spacer"></span><span class="ui-btn ui-btn--sm">Stop service</span></div>
+                  <p class="fi-over__state">Service running, tunnel engine ready</p>
+                  <p class="fi-over__relay">203.0.113.24:7000</p>
+                  <div class="fi-over__metrics">
+                    <span><b>3</b>Listening</span><span><b>1</b>Paused</span><span><b>2d 4h</b>Uptime</span>
+                  </div>
+                  <p class="fi-over__ports">Public forwards can use ports 20000 to 20100 on this relay.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-4">
+          <span class="step-num">3</span>
+          <h3>Share the public port</h3>
+          <p>Clients connect to 203.0.113.24:20000. Your NAT and firewall at home stay closed.</p>
+          <div class="panel" data-fx="silk-folds" data-fx-seed="63" data-fx-palette='{"bg":"#c6d3df","surface":"#d6e0e9","ink":"#25303a","accent":"#7f9fbd"}' data-fx-params='{"tone":1,"speed":0,"drift":0}'>
+            <div class="stage stage--fade-b">
+              <div class="at-rise fit" style="--fit-max:380px;--ax:max(24px, 50% - 190px);--ay:calc(100% - 180px);--ay-sm:calc(100% - 180px)">
+                <div class="ui ui-notify" data-ui="notify">
+                  <ul class="ui-notify__list" data-notify-list>
+                    <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-note__text"><span class="ui-note__title">Public address copied<time>now</time></span><span class="ui-note__body">203.0.113.24:20000</span></span></li>
+                    <li class="ui-note"><span class="ui-avatar ui-note__av" data-tone="4">MJ</span><span class="ui-note__text"><span class="ui-note__title">minecraft-java is listening<time>1m</time></span><span class="ui-note__body">TCP 25565 on this PC, 20000 on the relay</span></span></li>
+                    <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg></span><span class="ui-note__text"><span class="ui-note__title">Forward saved<time>1m</time></span><span class="ui-note__body">Preset Minecraft Java, TCP 25565</span></span></li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="router" aria-labelledby="router-h">
+    <div class="wrap">
+      <div class="router" data-moment="liquid-type">
+        <h2 id="router-h" class="mo-lt__type">Your router keeps every port closed</h2>
+        <p class="t-lead router__lead">The agent opens one outbound TLS connection to 7000/tcp on your VPS. Clients connect to the VPS and never see your home address.</p>
+      </div>
+      <dl class="router__facts">
+        <div><dt>Ports opened on your router</dt><dd>0</dd></div>
+        <div><dt>Connections from your PC</dt><dd>1, outbound to 7000/tcp</dd></div>
+        <div><dt>Who can join the tunnel</dt><dd>Only the app holding your pairing token</dd></div>
       </dl>
-
-      <h2 class="faq-title-2">Questions</h2>
-      <div class="qa">
-        <details name="faq"><summary>Do I need to open ports on my home router?</summary><p>No. Your machine connects out to the VPS. Only the VPS needs open ports.</p></details>
-        <details name="faq"><summary>Is there a hosted relay I can use instead of a VPS?</summary><p>No. Forward It is self-hosted only. You run the relay, and traffic flows between your VPS and your machine without touching any server of ours.</p></details>
-        <details name="faq"><summary>What does it cost?</summary><p>Forward It is free. You pay your VPS provider. Watch the plan's bandwidth allowance, because every byte your players send and receive passes through the VPS twice: in from them and out to you.</p></details>
-        <details name="faq"><summary>Do the people connecting need Forward It?</summary><p>No. They use their normal client with the address you share.</p></details>
-        <details name="faq"><summary>Do forwards keep running when I close the app?</summary><p>Yes. The background service runs them. It starts with your user session on Linux and at boot on Windows.</p></details>
-        <details name="faq"><summary>What is encrypted?</summary><p>The tunnel between your machine and the relay always uses TLS. The public side carries whatever your service speaks. If that's plaintext, use the service's own TLS or authentication.</p></details>
-        <details name="faq"><summary>Can I change the port range later?</summary><p>The range is fixed when the relay is created. To change it, create the relay again with the new range, replace the files on the VPS, restart <code>forward-it-relay</code>, and import the new <code>pairing.json</code>.</p></details>
-        <details name="faq"><summary>Can I forward a device other than this machine?</summary><p>Yes. Set the forward's target IP to that device's LAN address, such as <code>192.168.1.50</code>. The machine running Forward It needs to reach it.</p></details>
-      </div>
-    </section>
-  </main>
-
-  <footer class="foot">
-    <div class="wrap foot-inner">
-      <span>Forward It. Free and self-hosted. The tunnel runs on <a href="https://github.com/fatedier/frp">frp</a>.</span>
-      <nav aria-label="Footer">
-        <a href="#setup">Setup guide</a>
-        <a href="#downloads">Downloads</a>
-        <a href="https://github.com/hackthe-world/forward-it">Source</a>
-      </nav>
     </div>
-  </footer>
-  <script type="module" src="/site.js"></script>
+  </section>
+
+  <section class="section ground-surface" id="protocols" aria-labelledby="protocols-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <div class="span-5 stack-6">
+          <h2 id="protocols-h">Forwards both TCP and UDP</h2>
+          <p class="t-lead">Forward It works at layer 4: it passes TCP streams and UDP datagrams through without parsing them. Game servers, SSH, databases and dev servers all work.</p>
+          <ul class="facts">
+            <li>Any local port from 1 to 65535</li>
+            <li>Public ports from a range you set on the relay</li>
+            <li>Relays on IPv4 or IPv6, x86_64 or ARM64</li>
+          </ul>
+          <a class="link" href="/setup/#step-firewall">See the firewall rules for each protocol</a>
+        </div>
+        <div class="frame frame--split dg-frame span-6 start-7">
+          <div class="dg" data-diagram data-dg-still><script type="application/json">{"layout":"lanes","alt":"Clients reach your VPS relay, which sends each public port to a forward on your PC: Minecraft Java over TCP, Minecraft Bedrock over UDP and SSH over TCP.","curve":"curve","input":{"label":"Clients","icon":"ui:users"},"core":{"label":"Relay","icon":"ui:server"},"lanes":[{"label":"Java","icon":"ui:gamepad-2","meta":"TCP 25565","done":true},{"label":"Bedrock","icon":"ui:gamepad-2","meta":"UDP 19132","done":true},{"label":"SSH","icon":"ui:terminal","meta":"TCP 22","done":true}]}</script></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ground-surface" id="questions" style="--hm: 2" aria-labelledby="faq-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <div class="span-5 stack-4">
+          <h2 id="faq-h">Questions</h2>
+          <p class="muted">Statuses, errors and longer answers are on the help page.</p>
+          <a class="link" href="/help/">Open the help page</a>
+          <div class="platforms" aria-label="Runs on">
+            <img class="ic ic-40" src="/assets/icons/windows.svg" alt="Windows" width="40" height="40">
+            <img class="ic ic-40" src="/assets/icons/linux-tux.svg" alt="Linux" width="34" height="40">
+            <img class="ic ic-40" src="/assets/icons/ubuntu.svg" alt="Ubuntu" width="40" height="40">
+            <img class="ic ic-40" src="/assets/icons/debian.svg" alt="Debian" width="32" height="40">
+          </div>
+          <p class="t-small">The app runs on Windows 10 and 11 and on Linux. The relay runs on any Linux VPS, such as Ubuntu or Debian.</p>
+        </div>
+        <div class="faq span-6 start-7">
+          <div class="faq__item"><h3>Does Forward It run a hosted relay?</h3><p>No. The relay runs on a VPS you rent, so traffic only passes through your server.</p></div>
+          <div class="faq__item"><h3>How does Forward It differ from plain frp?</h3><p>It is frp underneath. Forward It generates the TLS certificate and token, installs the relay as a systemd unit and manages forwards from a GUI.</p></div>
+          <div class="faq__item"><h3>Do I open ports on my router?</h3><p>No. The app connects out to port 7000 on the relay.</p></div>
+          <div class="faq__item"><h3>Which Linux VPS can I use?</h3><p>Any with systemd and a public IPv4 or IPv6 address, on x86_64 or ARM64.</p></div>
+          <div class="faq__item"><h3>How does Forward It secure the tunnel?</h3><p>TLS with the relay certificate from the pairing file, plus a per-relay token. The relay key never leaves the VPS.</p></div>
+          <div class="faq__item"><h3>Can I forward a port from another device?</h3><p>Yes. Set the target IP to that device on your network, such as a console or a NAS.</p></div>
+          
+                  </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer closing footer--dark ground-inverse" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--word">
+      <div class="section-head--split">
+        <div><h2 id="close-h">Start forwarding through your own VPS</h2><p class="t-lead">Version 0.3.1 is free for Windows 10 and 11 and for Linux on x86_64 and ARM64.</p></div>
+        <a class="btn btn--primary" href="/download/">Download Forward It<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+      </div>
+      <p class="close__word" aria-hidden="true">Forward It</p>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <p class="footer__lede">Port forwarding through a VPS you control.</p>
+        </div>
+        <div class="span-2 footer__col"><h3>Product</h3><ul><li><a href="#app">The app</a></li><li><a href="#steps">Setup steps</a></li><li><a href="#protocols">TCP and UDP</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Setup</h3><ul><li><a href="/setup/">Setup guide</a></li><li><a href="/setup/#step-relay">Install the relay</a></li><li><a href="/setup/#step-firewall">Firewall rules</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Download</h3><ul><li><a href="/download/#windows">Windows</a></li><li><a href="/download/#linux">Linux</a></li><li><a href="https://github.com/hackthe-world/forward-it/releases">All releases</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Help</h3><ul><li><a href="/help/">Troubleshooting</a></li><li><a href="#questions">Questions</a></li><li><a href="https://github.com/hackthe-world/forward-it">Source code</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 Forward It. The tunnel runs on <a href="https://github.com/fatedier/frp">frp</a>. Product names and logos are trademarks of their owners.</span>
+        <div class="socials"></div>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<nav class="actionbar" aria-label="Quick actions">
+  <a class="btn btn--primary" href="/download/">Download Forward It</a>
+</nav>
+
+<script type="module" src="/assets/system.js"></script>
+<script type="module" src="/assets/motion/motion.js"></script>
+<script type="module" src="/assets/layout/layout.js"></script>
+<script type="module" src="/assets/diagrams/mount.js"></script>
 </body>
 </html>

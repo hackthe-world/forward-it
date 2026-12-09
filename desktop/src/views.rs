@@ -202,7 +202,7 @@ impl Desktop {
                 ui.add_space(4.0);
                 ui.hyperlink_to(
                     "Read the setup guide ↗",
-                    "https://forward-it.hackthe.world/#setup",
+                    "https://forward-it.hackthe.world/setup/",
                 );
             });
         });
@@ -594,14 +594,14 @@ impl Desktop {
         card().show(ui, |ui| {
             ui.heading("Get started");
             ui.label("Set up a relay on your VPS, import its pairing file, then choose a local service and public port.");
-            ui.hyperlink_to("Read the setup guide", "https://forward-it.hackthe.world/#setup");
-            ui.hyperlink_to("See desktop downloads", "https://forward-it.hackthe.world/#downloads");
+            ui.hyperlink_to("Read the setup guide", "https://forward-it.hackthe.world/setup/");
+            ui.hyperlink_to("See desktop downloads", "https://forward-it.hackthe.world/download/");
         });
         ui.add_space(8.0);
         card().show(ui, |ui| {
             ui.heading("A forward is waiting for the relay");
             ui.label("Check that the relay is running, its tunnel port is reachable, and the public port is allowed. Check the target address and local service before sharing an endpoint.");
-            ui.hyperlink_to("Troubleshooting FAQ", "https://forward-it.hackthe.world/#faq");
+            ui.hyperlink_to("Troubleshooting FAQ", "https://forward-it.hackthe.world/help/");
         });
     }
 }

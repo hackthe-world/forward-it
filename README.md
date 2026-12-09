@@ -31,6 +31,8 @@ The desktop uses a public Clerk OAuth application with only the `openid` scope. 
 
 ## Website
 
-The [website](https://forward-it.hackthe.world) is a single static page with the setup guide, downloads and troubleshooting. It's deployed from `web/` as a Cloudflare Worker that serves the static files. There is no hosted service or cloud dashboard. The retired `dash.` hostnames redirect to the matching section of the site.
+The [website](https://forward-it.hackthe.world) is static: the product page at `/`, the setup guide at `/setup/`, downloads at `/download/` and troubleshooting at `/help/`. It's deployed from `web/` as a Cloudflare Worker that serves the files. There is no hosted service or cloud dashboard. The retired `dash.` hostnames redirect to the matching page, and links from older app builds to `/#setup`, `/#downloads` and `/#faq` are forwarded by `legacy.js`.
+
+The home page is built on the [taste-skill](https://github.com/Leonxlnx/taste-skill) page kit in `web/public/assets/`; don't edit those files, write page CSS in `home.css` or `docs.css`. Outfit and DM Mono are self-hosted in `web/public/fonts/` under the SIL Open Font License.
 
 To build and test it, run `bun install --frozen-lockfile`, `bun run build` and `bun test` from `web/`. `bun run deploy` publishes it.

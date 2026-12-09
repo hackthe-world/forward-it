@@ -1,0 +1,13 @@
+/* The page palette and faces, as start.mjs brand printed them (steel blue on blue-black) */
+:root {
+  --p-bg: #111419; --p-surface: #181c23; --p-ink: #e6e9ee; --p-muted: #9aa3b0;
+  --p-accent: #8eaedb; --p-accent-ink: #111419; --p-action: #8eaedb; --p-action-ink: #111419;
+  --p-inv-bg: #e6e9ee; --p-inv-surface: #d5d8dd; --p-inv-ink: #111419; --p-inv-muted: #585c61;
+  --p-inv-accent: #111419; --p-inv-accent-ink: #e6e9ee; --p-inv-action: #111419; --p-inv-action-ink: #e6e9ee;
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-text: "Outfit", system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 400;
+  --display-tracking: -0.03em;
+  --display-tracking-xl: -0.04em;
+}

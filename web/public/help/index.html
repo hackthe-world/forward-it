@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="sharp" data-ground="sky" data-buttons="tonal" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Forward It help: statuses, errors and questions</title>
+<meta name="description" content="What each Forward It status means and how to fix it, answers to common questions, and the technical details of the tunnel.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Forward It help: statuses, errors and questions">
+<meta property="og:description" content="What each Forward It status means and how to fix it, answers to common questions, and the technical details of the tunnel.">
+<meta property="og:image" content="https://forward-it.hackthe.world/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#111419">
+<link rel="canonical" href="https://forward-it.hackthe.world/help/">
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preload" href="/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/assets/system.css">
+<link rel="stylesheet" href="/assets/motion/motion.css">
+<link rel="stylesheet" href="/assets/icons/icon.css">
+<link rel="stylesheet" href="/palette.css">
+<link rel="stylesheet" href="/docs.css">
+<script src="/js-class.js"></script>
+</head>
+<body>
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="/"><span class="mark" data-mark="dots" aria-hidden="true"></span>Forward It</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="/#app">App</a></div>
+      <div class="nav__item"><a class="nav__link" href="/setup/">Setup</a></div>
+      <div class="nav__item"><a class="nav__link" href="/help/" aria-current="page">Help</a></div>
+      <div class="nav__item"><a class="nav__link" href="https://github.com/hackthe-world/forward-it">Source</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--primary" href="/download/">Download Forward It</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top" class="doc">
+  <div class="wrap">
+    <header class="d-pagehead">
+      <h1>Help and troubleshooting</h1>
+      <p class="t-lead">Find the status the app shows next to a forward, then follow its fix. Commands assume the relay runs as the forward-it-relay service.</p>
+    </header>
+<section id="troubleshoot" class="d-help">
+      <h2 id="troubleshoot-title">What each status means</h2>
+      
+      <dl class="d-status-table" id="troubleshoot">
+        <div>
+          <dt><samp class="d-warn">Waiting for relay</samp></dt>
+          <dd>Your machine can't reach the relay. Check that the service is running on the VPS and that <code><span data-v="tunnel">7000</span>/tcp</code> is open in both firewalls. From this machine, <code>nc -vz <span data-v="host">relay.example.com</span> <span data-v="tunnel">7000</span></code> should connect.</dd>
+        </div>
+        <div>
+          <dt><samp class="d-bad">Relay error</samp></dt>
+          <dd>The relay rejected the connection or the forward. Read its log on the VPS: <code>sudo journalctl -u forward-it-relay -n 50 --no-pager</code>. A public port outside the range or already used by another forward is the usual cause.</dd>
+        </div>
+        <div>
+          <dt><samp>Engine starting</samp> or <samp>Applying changes</samp></dt>
+          <dd>The background service is restarting the tunnel with new settings. These clear within a few seconds. If one persists, stop and start the service from <strong>Overview</strong>.</dd>
+        </div>
+        <div>
+          <dt><samp class="d-ok">Listening</samp>, but clients time out</dt>
+          <dd>The relay side is working. Check the public port and its protocol in both VPS firewalls, then the forward's target IP and port. Confirm the service still answers locally, and that you tested from another network.</dd>
+        </div>
+        <div>
+          <dt>Works over IPv4, fails over IPv6</dt>
+          <dd>The VPS needs a public IPv6 address and an AAAA record. The relay must listen on <code>::</code>, which is the default for the shell route and the <strong>Listen on IPv4 and IPv6</strong> option in the app. Add the firewall rules for IPv6 too.</dd>
+        </div>
+        <div>
+          <dt><samp>Paused</samp></dt>
+          <dd>You paused the forward, so the relay stopped accepting traffic for it. Select <strong>Resume</strong>.</dd>
+        </div>
+      </dl>
+
+      <h2 class="d-faq-title-2">Questions</h2>
+      <div class="d-qa">
+        <details name="faq"><summary>Do I need to open ports on my home router?</summary><p>No. Your machine connects out to the VPS. Only the VPS needs open ports.</p></details>
+        <details name="faq"><summary>Is there a hosted relay I can use instead of a VPS?</summary><p>No. Forward It is self-hosted only. You run the relay, and traffic flows between your VPS and your machine without touching any server of ours.</p></details>
+        <details name="faq"><summary>What does it cost?</summary><p>Forward It is free. You pay your VPS provider. Watch the plan's bandwidth allowance, because every byte your players send and receive passes through the VPS twice: in from them and out to you.</p></details>
+        <details name="faq"><summary>Do the people connecting need Forward It?</summary><p>No. They use their normal client with the address you share.</p></details>
+        <details name="faq"><summary>Do forwards keep running when I close the app?</summary><p>Yes. The background service runs them. It starts with your user session on Linux and at boot on Windows.</p></details>
+        <details name="faq"><summary>What is encrypted?</summary><p>The tunnel between your machine and the relay always uses TLS. The public side carries whatever your service speaks. If that's plaintext, use the service's own TLS or authentication.</p></details>
+        <details name="faq"><summary>Can I change the port range later?</summary><p>The range is fixed when the relay is created. To change it, create the relay again with the new range, replace the files on the VPS, restart <code>forward-it-relay</code>, and import the new <code>pairing.json</code>.</p></details>
+        <details name="faq"><summary>Can I forward a device other than this machine?</summary><p>Yes. Set the forward's target IP to that device's LAN address, such as <code>192.168.1.50</code>. The machine running Forward It needs to reach it.</p></details>
+      </div>
+    </section>
+    <section class="d-help" aria-labelledby="tech-title"><h2 id="tech-title">Technical details</h2>
+<dl class="d-spec" aria-label="Technical details">
+          <div><dt>Tunnel</dt><dd><a href="https://github.com/fatedier/frp">frp</a> 0.71.1. TLS is required and the agent authenticates with a per-relay token. One outbound TCP connection to the tunnel port, 7000 by default.</dd></div>
+          <div><dt>Protocols</dt><dd>TCP and UDP. The relay listens on IPv4 and IPv6 (<code>::</code>) or IPv4 only (<code>0.0.0.0</code>).</dd></div>
+          <div><dt>Relay</dt><dd><code>forwarditd relay run</code> under systemd as an unprivileged <code>forward-it</code> user. It accepts public ports only from the range you set when you create it.</dd></div>
+          <div><dt>Agent</dt><dd>A background service. On Linux it's a systemd user unit, and on Windows a service that starts at boot. Forwards keep running when the app is closed.</dd></div>
+          <div><dt>Control</dt><dd>The desktop app manages the agent through a loopback-only API on the same machine. There is no remote control surface.</dd></div>
+          <div><dt>Credentials</dt><dd><code>pairing.json</code> holds the relay's address, certificate and token. It stays on your machine. The relay key never leaves the VPS.</dd></div>
+        </dl>
+    </section>
+
+  </div>
+</main>
+
+<footer class="d-foot">
+  <div class="wrap d-foot__grid">
+    <div class="d-foot__brand"><a class="nav__logo" href="/"><span class="mark" data-mark="dots" aria-hidden="true"></span>Forward It</a><p>Port forwarding through a VPS you control.</p></div>
+    <nav class="d-foot__links" aria-label="Footer">
+      <a href="/setup/">Setup guide</a><a href="/download/">Download</a><a href="/help/">Help</a><a href="https://github.com/hackthe-world/forward-it">Source code</a><a href="https://github.com/hackthe-world/forward-it/releases">All releases</a>
+    </nav>
+    <p class="d-foot__legal">&copy; 2026 Forward It. The tunnel runs on <a href="https://github.com/fatedier/frp">frp</a>. Product names and logos are trademarks of their owners.</p>
+  </div>
+</footer>
+<script type="module" src="/assets/system.js"></script>
+<script type="module" src="/assets/motion/motion.js"></script>
+</body>
+</html>
