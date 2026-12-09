@@ -1,0 +1,83 @@
+/* Page CSS for the home page: only what sits inside a visual (taste-skill system.md). */
+
+/* app-frame (sections-library.md, app-frame) */
+.app.ui { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: var(--s-7); background: var(--u-bg); border: 1px solid var(--u-border); border-radius: var(--u-r); box-shadow: var(--u-shadow); }
+.app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.app > .app__pane + .app__pane { border-left: 1px solid var(--u-line); }
+.app > .app__pane > .ui-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+.app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, var(--u-bg)); pointer-events: none; }
+@media (min-width: 1024px) and (max-width: 1279px) { .app.ui { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+@media (max-width: 1023px) {
+  .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .app > .app__pane--list { max-height: 252px; }
+  .app > .app__pane--list::after { display: none; }
+  .app .ui-win__side { display: none; }
+  .app .ui-win__body { grid-template-columns: minmax(0, 1fr); }
+  .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid var(--u-line); }
+}
+@media (max-width: 639px) {
+  .app.ui { grid-template-rows: minmax(0, 1fr); }
+  .app > .app__pane--list { display: none; }
+  .app > .app__pane + .app__pane { border-top: 0; }
+}
+.app .ui-win__row.is-sel { background: var(--u-tint); }
+
+/* The app's own "Edit forward" form and Overview card, drawn in the kit's UI tokens */
+.fi-edit__body { display: grid; gap: 14px; padding: 16px 20px 24px; }
+.fi-field { display: grid; gap: 6px; min-width: 0; }
+.fi-field__label { font-size: 12px; font-weight: 500; color: var(--u-muted); }
+.fi-field__box { height: 36px; display: flex; align-items: center; padding: 0 12px; border: 1px solid var(--u-border); border-radius: var(--u-r3); background: var(--u-fill); font: 13px/1 var(--font-mono); color: var(--u-ink); white-space: nowrap; overflow: hidden; }
+.fi-field__hint { font-size: 12px; color: var(--u-muted); }
+.fi-edit__two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.fi-proto { display: flex; align-items: center; gap: 12px; }
+.fi-seg { display: inline-flex; padding: 2px; border-radius: var(--u-r3); background: var(--u-fill-2); font-size: 13px; }
+.fi-seg > * { padding: 5px 14px; border-radius: max(3px, calc(var(--u-r3) - 2px)); color: var(--u-muted); font-weight: 500; }
+.fi-seg > b { background: var(--u-bg); color: var(--u-ink); box-shadow: 0 0 0 1px var(--u-border); }
+.fi-share { display: grid; gap: 6px; padding: 12px; border-radius: var(--u-r2); background: var(--u-tint); }
+.fi-share__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fi-share__addr { font: 500 15px/1.2 var(--font-mono); color: var(--u-accent-text); overflow-wrap: anywhere; }
+.fi-edit__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.fi-edit__note { margin: 0; font-size: 12px; color: var(--u-muted); }
+
+.fi-over { padding-bottom: 16px; }
+.fi-over > p { margin: 0; padding: 0 16px; }
+.fi-over__state { font-size: 13px; color: var(--u-accent-text); font-weight: 500; margin-top: 4px !important; }
+.fi-over__relay { font: 12px/1.6 var(--font-mono); color: var(--u-muted); }
+.fi-over__metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 12px 16px; }
+.fi-over__metrics > span { display: grid; gap: 2px; padding: 10px; border-radius: var(--u-r3); background: var(--u-fill); font-size: 12px; color: var(--u-muted); }
+.fi-over__metrics b { font-size: 18px; font-weight: 500; color: var(--u-ink); }
+.fi-over__ports { font-size: 12px; color: var(--u-muted); }
+
+/* The statement section that carries the liquid-type moment */
+.router { display: grid; gap: var(--s-6); }
+.router .mo-lt__type { font-size: clamp(44px, 8.4vw, 124px); line-height: .95; letter-spacing: var(--display-tracking-xl); max-width: 17ch; }
+.router__facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-5); margin: var(--s-8) 0 0; }
+.router__facts > div { display: grid; gap: var(--s-2); padding-top: var(--s-4); border-top: 1px solid color-mix(in oklab, var(--ink) 16%, transparent); }
+.router__facts dt { font-size: 14px; color: var(--muted); }
+.router__facts dd { margin: 0; font-size: 20px; line-height: 1.35; }
+@media (max-width: 639px) { .router__facts { grid-template-columns: 1fr; gap: var(--s-4); margin-top: var(--s-7); } }
+.router__lead { max-width: 52ch; }
+
+/* Plain fact lines in the TCP and UDP split */
+.facts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); }
+.facts li { padding-bottom: var(--s-3); border-bottom: 1px solid color-mix(in oklab, var(--ink) 14%, transparent); }
+
+/* The platforms the app and the relay run on, as their real marks */
+.platforms { display: flex; gap: var(--s-4); align-items: center; margin-top: var(--s-5); }
+.platforms img { padding: 8px; border-radius: var(--r-sm); background: #f2f4f7; box-sizing: content-box; }
+
+/* The lanes diagram on the page's own surface, tall enough to hold the section */
+#protocols .dg-frame { --ratio: auto; height: min(620px, 68svh); background: var(--g-alt, var(--p-surface)); }
+#protocols .dg-frame > .dg { height: 100%; }
+@media (max-width: 1023px) { #protocols .dg-frame { height: 420px; } }
+
+/* The tonal secondary button needs an edge to stand off a dark ground */
+html[data-tone="dark"] .btn--secondary { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 24%, transparent); }
+
+/* Room for the last letter's overhang under the kit's tight tracking */
+.close__word { padding-right: .08em; line-height: 1.12; }
+.fi-share__addr { overflow-wrap: anywhere; }
+
+/* A phone stacks the three steps into two screens */
+@media (max-width: 639px) { #steps .panel { --p-h: 236px; } }
+.facts { margin-top: var(--s-5); }

@@ -208,7 +208,7 @@ async function copy(button: HTMLButtonElement, text: string) {
 
 if (navigator.clipboard) {
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
-    const code = button.closest(".cmd")?.querySelector("pre");
+    const code = button.closest(".d-cmd")?.querySelector("pre");
     if (!code) continue;
     button.hidden = false;
     button.setAttribute("aria-label", `Copy: ${button.previousElementSibling?.textContent ?? "commands"}`);
@@ -223,7 +223,7 @@ if (navigator.clipboard) {
 
 // Highlight the current step in the guide's table of contents
 const links = new Map<string, HTMLAnchorElement>();
-for (const link of document.querySelectorAll<HTMLAnchorElement>(".toc a")) links.set(link.hash.slice(1), link);
+for (const link of document.querySelectorAll<HTMLAnchorElement>(".d-toc a")) links.set(link.hash.slice(1), link);
 if ("IntersectionObserver" in window && links.size) {
   const observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
