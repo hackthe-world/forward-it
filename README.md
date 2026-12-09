@@ -4,7 +4,7 @@ Forward It exposes a TCP or UDP service through a VPS you control. Your machine 
 
 ## Desktop app
 
-Get the package for your system from [Desktop packages](https://github.com/hackthe-world/forward-it/actions/workflows/desktop.yml). Linux builds support x86_64 and ARM64 and require a graphical session with a systemd user manager. The Windows installer targets x64.
+Get the package for your system from the [latest release](https://github.com/hackthe-world/forward-it/releases/latest). Linux builds support x86_64 and ARM64 and require a graphical session with a systemd user manager. The Windows installer targets x64.
 
 1. Open **Forward It** from the application menu and select **Sign in with Clerk**. The app opens the system browser to complete sign-in.
 2. To provision a relay, open **Relay setup**, enter the VPS's public hostname and allowed ports, and export the relay files.
@@ -24,6 +24,8 @@ Configure the hostname's DNS A and AAAA records and permit the agent tunnel port
 ## Build
 
 The GitHub Actions workflow builds the native packages. On Linux, use Go 1.26+, Rust 1.95+, curl and archive tools, then run `scripts/package.sh`. On Windows use Go, Rust, PowerShell 7, and NSIS, then run `scripts/package-windows.ps1`.
+
+To publish a release, set the version in `desktop/Cargo.toml` and `scripts/package.sh`, then push a matching tag such as `v0.3.1`. The workflow builds every package, runs the Windows service test and attaches the files and `SHA256SUMS` to a GitHub Release.
 
 The desktop uses a public Clerk OAuth application with only the `openid` scope. Its exact browser callback is `http://127.0.0.1:48734/callback`. The shipped default is the Forward It development instance. A self-hosted operator can enter another public OAuth Client ID and Discovery URL before pairing. Enable PKCE and register that callback in Clerk. The desktop verifies the ID token before pairing and the Go service verifies the enrolled Clerk subject for every management request.
 
