@@ -4,7 +4,7 @@ Forward It exposes a TCP or UDP service through a VPS you control. Your machine 
 
 ## Desktop app
 
-Get the package for your system from the [latest release](https://github.com/hackthe-world/forward-it/releases/latest). Linux builds support x86_64 and ARM64 and require a graphical session with a systemd user manager. The Windows installer targets x64.
+Get the package for your system from the [latest release](https://github.com/hackthe-world/forward-it/releases/latest). Linux builds support x86_64 and ARM64 and require glibc 2.39+, a graphical session, and a systemd user manager. Install a .deb on compatible distributions, or extract the archive and run `bash install.sh` for a user installation on other distributions. The bundled `uninstall.sh` removes that user installation while preserving relay settings and forwards. The Windows installer targets x64.
 
 1. Open **Forward It** from the application menu. It works locally without an account.
 2. To provision a relay, open **Relay setup**, enter the VPS's public hostname and allowed ports, and export the relay files.
@@ -17,7 +17,9 @@ On Linux the background service is enabled for the user's systemd session. On Wi
 
 ## Linux relay
 
-Install the relay archive's `forwarditd` and `frps` together under `/opt/forward-it` on the VPS. Create a system account named `forward-it` and install `forward-it-relay.service` under `/etc/systemd/system/`. Copy the exported relay files into `/var/lib/forward-it/relay` and set ownership to that account. Keep the directory private. The relay key stays on the VPS and the agent only needs the pairing file.
+Extract the Linux archive on the VPS and run `sudo bash install-relay.sh --host YOUR_VPS_HOST --tunnel-port 7000 --ports 20000-20100`. The script creates the service account, installs the binaries and systemd unit, validates the configuration, and starts the relay. Retrieve the private `/var/lib/forward-it/relay/pairing.json` to pair the desktop.
+
+If you exported relay settings from the desktop, transfer the export folder and run `sudo bash install-relay.sh --config /path/to/forward-it-relay` instead. On a configuration update, the installer stages files and restores the previous relay configuration if startup fails.
 
 Configure the hostname's DNS A and AAAA records and permit the agent tunnel port plus the public forwarding ports at the VPS firewall. Enable the relay with `systemctl enable --now forward-it-relay`. If you run a service with its own authentication, continue to use it on the public endpoint.
 
@@ -31,7 +33,7 @@ The desktop controls the agent through a loopback-only HTTPS API with a pinned c
 
 The tunnel binaries are built from checksum-pinned frp v0.72.0 source with `packaging/frp-pq.patch`. Both ends require TLS 1.3 and X25519MLKEM768 hybrid key exchange. Classical-only peers fail the handshake. Go 1.27.5 is pinned for tunnel builds. New relay exports use ML-DSA-65 certificates for post-quantum authentication. Existing Ed25519 relay certificates remain usable with enforced hybrid key exchange. Export and deploy a new relay configuration, then re-pair the agents, to replace an existing certificate.
 
-Upgrade both the VPS package and the desktop to 0.4.0. The app exports relay configuration, certificate, private key and pairing data locally. The operator transfers the relay files to the VPS, installs the systemd service, and opens the VPS firewall as described at https://forward-it.hackthe.world/setup/. The desktop does not connect to the VPS over SSH or install it remotely.
+Upgrade both the VPS package and the desktop to 0.4.0. The app exports relay configuration, certificate, private key and pairing data locally. The operator transfers the relay files to the VPS, installs the systemd service, and opens the VPS firewall as described at https://forward-it.hackthe.world/setup/. Run the bundled `install-relay.sh` on the VPS to install the server.
 
 ## Website
 

@@ -63,6 +63,8 @@ func run(ctx context.Context, args []string) error {
 				return <-done
 			})
 		}
+	case "relay check":
+		action = checkRelay
 	case "agent init":
 		pairFile := flags.String("pairing", "", "private relay pairing file")
 		action = func(dir string) error { return initAgent(dir, *pairFile) }
