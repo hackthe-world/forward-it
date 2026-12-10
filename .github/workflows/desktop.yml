@@ -40,7 +40,8 @@ jobs:
         run: |
           target="$(rustc -vV | sed -n 's/^host: //p')"
           cargo test --locked --release --manifest-path desktop/Cargo.toml --target "$target"
-          test_binary="$(find desktop/target/"$target"/release/deps -maxdepth 1 -type f -name 'forward_it-*' -executable | head -1)"
+          test_binary="$(cargo test --locked --release --no-run --message-format=json --manifest-path desktop/Cargo.toml --target "$target" | python3 -c 'import json,sys; artifacts=[json.loads(line) for line in sys.stdin]; print(next(item["executable"] for item in artifacts if item.get("reason")=="compiler-artifact" and item.get("profile",{}).get("test") and item.get("executable")))')"
+          test -x "$test_binary"
           mkdir -p "$RUNNER_TEMP/forward-ssh"
           tar -xzf "dist/forward-it-linux-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP/forward-ssh"
           sudo bash tests/ssh-provision.sh "$RUNNER_TEMP/forward-ssh/forward-it-linux-${{ matrix.arch }}" "$test_binary"
