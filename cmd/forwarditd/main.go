@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net/netip"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -43,7 +42,7 @@ func run(ctx context.Context, args []string) error {
 	switch args[0] + " " + args[1] {
 	case "relay init":
 		host := flags.String("host", "", "public dual-stack DNS name or public IP")
-		bind := flags.String("bind", "::", "VPS bind address")
+		bind := flags.String("bind", "::", "dual-stack bind address, must be ::")
 		port := flags.Int("tunnel-port", 7000, "agent tunnel TCP port")
 		ports := flags.String("ports", "20000-20100", "allowed public forwarding ports")
 		action = func(dir string) error {
@@ -51,8 +50,7 @@ func run(ctx context.Context, args []string) error {
 		}
 	case "relay run":
 		action = func(dir string) error {
-			_, err := os.Stat(filepath.Join(dir, relayFile))
-			if err != nil {
+			if err := checkRelay(dir); err != nil {
 				return err
 			}
 			return withStateLock(dir, func() error {
@@ -98,9 +96,8 @@ func run(ctx context.Context, args []string) error {
 }
 
 func initRelay(dir, host, bind string, port int, ports string) error {
-	ip, err := netip.ParseAddr(bind)
-	if err != nil || ip.IsMulticast() {
-		return errors.New("bind address must be a local IP address")
+	if bind != "::" {
+		return errors.New("relays require IPv4 and IPv6: bind address must be ::")
 	}
 	allowed, err := parsePortRange(ports)
 	if err != nil {

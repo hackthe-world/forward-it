@@ -21,6 +21,17 @@ try {
         go test -tags forwardit_frp_test ./pkg/transport
         New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
         go build -trimpath -tags noweb -ldflags '-s -w' -o (Join-Path $OutputDirectory 'frpc.exe') ./cmd/frpc
+        $env:GOOS = 'linux'
+        try {
+            foreach ($arch in @('amd64', 'arm64')) {
+                $env:GOARCH = $arch
+                $relay = Join-Path $OutputDirectory "relay-payload/$arch"
+                New-Item -ItemType Directory -Force $relay | Out-Null
+                go build -trimpath -tags noweb -ldflags '-s -w' -o (Join-Path $relay 'frps') ./cmd/frps
+            }
+        } finally {
+            Remove-Item Env:GOOS, Env:GOARCH -ErrorAction SilentlyContinue
+        }
         Copy-Item LICENSE (Join-Path $OutputDirectory 'LICENSE-frp')
     } finally {
         Pop-Location

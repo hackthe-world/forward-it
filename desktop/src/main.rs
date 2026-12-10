@@ -2,6 +2,8 @@
 
 mod backend;
 mod platform;
+mod relay_view;
+mod ssh;
 mod views;
 
 use std::{
@@ -28,6 +30,11 @@ const FOCUS: Color32 = Color32::from_rgb(137, 152, 164);
 const WARNING: Color32 = Color32::from_rgb(201, 165, 165);
 
 enum Job {
+    DiscoverSsh,
+    CheckSsh(String),
+    ScanSsh(String),
+    TrustSsh(ssh::HostKeys),
+    InstallSsh(ssh::Setup),
     Pair(PathBuf),
     Start,
     Stop,
@@ -35,10 +42,15 @@ enum Job {
     SaveForward(Option<String>, Value),
     SetEnabled(String, bool),
     Remove(String),
-    Export(PathBuf, String, bool, String, String),
+    Export(PathBuf, String, String, String),
 }
 
 enum Change {
+    SshHosts(Vec<String>),
+    SshChecked(ssh::Check),
+    SshKeys(ssh::HostKeys),
+    SshTrusted,
+    RelayInstalled(PathBuf),
     Paired,
     Status(Status),
     ForwardSaved,
@@ -47,6 +59,14 @@ enum Change {
 
 fn perform(dir: &std::path::Path, job: Job) -> Result<Change> {
     match job {
+        Job::DiscoverSsh => Ok(Change::SshHosts(ssh::discover()?)),
+        Job::CheckSsh(target) => Ok(Change::SshChecked(ssh::check(&target)?)),
+        Job::ScanSsh(target) => Ok(Change::SshKeys(ssh::scan(&target)?)),
+        Job::TrustSsh(keys) => {
+            ssh::trust(keys)?;
+            Ok(Change::SshTrusted)
+        }
+        Job::InstallSsh(setup) => Ok(Change::RelayInstalled(ssh::install(setup)?)),
         Job::Pair(pairing) => {
             if dir.join("control.json").exists() {
                 platform::stop(dir)?;
@@ -67,37 +87,31 @@ fn perform(dir: &std::path::Path, job: Job) -> Result<Change> {
         }
         Job::Status => Ok(Change::Status(backend::status(dir)?)),
         Job::SaveForward(original, rule) => {
-            let method = if original.is_some() { "edit" } else { "add" };
-            backend::json_request(
-                dir,
-                method,
-                json!({ "name": original.unwrap_or_default(), "rule": rule }),
-            )?;
+            let _ = original;
+            backend::json_request(dir, "save-application", json!({ "application": rule }))?;
             Ok(Change::ForwardSaved)
         }
         Job::SetEnabled(name, enabled) => {
-            backend::json_request(dir, "enable", json!({ "name": name, "enabled": enabled }))?;
+            backend::json_request(
+                dir,
+                "enable-application",
+                json!({ "name": name, "enabled": enabled }),
+            )?;
             Ok(Change::Notice(
                 if enabled {
-                    "Forward enabled."
+                    "Application enabled."
                 } else {
-                    "Forward paused."
+                    "Application paused."
                 }
                 .into(),
             ))
         }
         Job::Remove(name) => {
-            backend::json_request(dir, "remove", json!({ "name": name }))?;
-            Ok(Change::Notice("Forward removed.".into()))
+            backend::json_request(dir, "remove-application", json!({ "name": name }))?;
+            Ok(Change::Notice("Application removed.".into()))
         }
-        Job::Export(path, host, dual, port, range) => {
-            backend::relay_export(
-                &path,
-                &host,
-                if dual { "::" } else { "0.0.0.0" },
-                &port,
-                &range,
-            )?;
+        Job::Export(path, host, port, range) => {
+            backend::relay_export(&path, &host, "::", &port, &range)?;
             Ok(Change::Notice(format!(
                 "Relay files saved to {}",
                 path.display()
@@ -114,13 +128,31 @@ enum Page {
     Help,
 }
 
-struct ForwardForm {
-    original: Option<String>,
-    name: String,
-    udp: bool,
+#[derive(Clone)]
+struct PortForm {
+    protocol: String,
     target_ip: String,
     target_port: String,
     public_port: String,
+    enabled: Option<bool>,
+}
+
+impl Default for PortForm {
+    fn default() -> Self {
+        Self {
+            protocol: "tcp".into(),
+            target_ip: "127.0.0.1".into(),
+            target_port: String::new(),
+            public_port: String::new(),
+            enabled: None,
+        }
+    }
+}
+
+struct ForwardForm {
+    original: Option<String>,
+    name: String,
+    ports: Vec<PortForm>,
 }
 
 impl Default for ForwardForm {
@@ -128,10 +160,7 @@ impl Default for ForwardForm {
         Self {
             original: None,
             name: String::new(),
-            udp: false,
-            target_ip: "127.0.0.1".into(),
-            target_port: String::new(),
-            public_port: String::new(),
+            ports: vec![PortForm::default()],
         }
     }
 }
@@ -155,7 +184,7 @@ struct Desktop {
     relay_host: String,
     relay_ports: String,
     relay_port: String,
-    dual: bool,
+    ssh: relay_view::SshForm,
 }
 
 impl Desktop {
@@ -194,7 +223,7 @@ impl Desktop {
             relay_host: String::new(),
             relay_ports: "20000-20100".into(),
             relay_port: "7000".into(),
-            dual: true,
+            ssh: relay_view::SshForm::default(),
         })
     }
 
@@ -225,6 +254,38 @@ impl Desktop {
             self.busy = None;
             self.next_poll = Instant::now();
             match result {
+                Ok(Change::SshHosts(hosts)) => {
+                    self.ssh.searched = true;
+                    self.ssh.hosts = hosts;
+                    self.notice = if self.ssh.hosts.is_empty() {
+                        "No explicit SSH aliases found. Enter user@hostname below.".into()
+                    } else {
+                        "Choose an SSH host, then check its connection.".into()
+                    };
+                }
+                Ok(Change::SshChecked(check)) => {
+                    if self.relay_host.trim().is_empty() {
+                        self.relay_host = check.host.hostname.clone();
+                    }
+                    self.ssh.checked = Some(check);
+                    self.notice =
+                        "SSH and server requirements checked. Review the installation below."
+                            .into();
+                }
+                Ok(Change::SshKeys(keys)) => self.ssh.keys = Some(keys),
+                Ok(Change::SshTrusted) => self.submit(
+                    Job::CheckSsh(self.ssh.target.trim().into()),
+                    "Checking SSH connection…",
+                ),
+                Ok(Change::RelayInstalled(pairing)) => {
+                    self.ssh.installed = Some(pairing.clone());
+                    self.ssh.checked = None;
+                    self.notice = format!(
+                        "Relay installed. Pairing this desktop. Recovery file: {}",
+                        pairing.display()
+                    );
+                    self.submit(Job::Pair(pairing), "Pairing this desktop…");
+                }
                 Ok(Change::Paired) => match backend::settings(&self.dir) {
                     Ok(settings) => {
                         self.agent = settings;
@@ -238,7 +299,7 @@ impl Desktop {
                 Ok(Change::Notice(msg)) => self.notice = msg,
                 Ok(Change::ForwardSaved) => {
                     self.editor = None;
-                    self.notice = "Forward saved.".into();
+                    self.notice = "Application saved.".into();
                 }
                 Ok(Change::Status(_)) => {}
                 Err(err) => {
@@ -254,49 +315,6 @@ impl Desktop {
             }
             ctx.request_repaint_after(Duration::from_millis(300));
         }
-    }
-
-    fn relay(&mut self, ui: &mut egui::Ui) {
-        card().show(ui, |ui| {
-            ui.heading("Create a relay");
-            ui.hyperlink_to("VPS installation guide", "https://forward-it.hackthe.world/setup/");
-            ui.label(
-                "Export the relay configuration and pairing file for a Linux VPS you control. Deploy the relay files on the VPS using the setup guide.",
-            );
-            field(
-                ui,
-                "Public hostname or IP",
-                &mut self.relay_host,
-                "relay.example.com",
-            );
-            ui.columns(2, |cols| {
-                field(&mut cols[0], "Agent tunnel port", &mut self.relay_port, "");
-                field(
-                    &mut cols[1],
-                    "Allowed forwarding ports",
-                    &mut self.relay_ports,
-                    "",
-                );
-            });
-            ui.checkbox(&mut self.dual, "Listen on IPv4 and IPv6");
-            ui.add_space(8.0);
-            if ui
-                .add_enabled(self.busy.is_none(), primary("Export relay files…"))
-                .clicked()
-                && let Some(parent) = rfd::FileDialog::new().pick_folder()
-            {
-                self.submit(
-                    Job::Export(
-                        parent.join("forward-it-relay"),
-                        self.relay_host.trim().into(),
-                        self.dual,
-                        self.relay_port.trim().into(),
-                        self.relay_ports.trim().into(),
-                    ),
-                    "Creating relay files…",
-                );
-            }
-        });
     }
 }
 
@@ -348,12 +366,12 @@ fn main() -> eframe::Result {
             visuals.error_fg_color = WARNING;
             visuals.panel_fill = BACKGROUND;
             visuals.window_fill = SURFACE;
-            visuals.window_stroke = Stroke::new(1.0, LINE);
+            visuals.window_stroke = Stroke::new(1.0_f32, LINE);
             visuals.extreme_bg_color = BACKGROUND;
             visuals.faint_bg_color = SURFACE;
             visuals.code_bg_color = RAISED;
             visuals.selection.bg_fill = CONTROL;
-            visuals.selection.stroke = Stroke::new(1.0, FOCUS);
+            visuals.selection.stroke = Stroke::new(1.0_f32, FOCUS);
             for (widget, fill) in [
                 (&mut visuals.widgets.noninteractive, SURFACE),
                 (&mut visuals.widgets.inactive, RAISED),

@@ -17,6 +17,10 @@ target="$(rustc -vV | sed -n 's/^host: //p')"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/desktop/target}"
 cargo build --locked --release --manifest-path desktop/Cargo.toml --target "$target"
 CGO_ENABLED=0 go build -trimpath -o "$scratch/$name/forwarditd" ./cmd/forwarditd
+for server_arch in amd64 arm64; do
+  CGO_ENABLED=0 GOOS=linux GOARCH="$server_arch" go build -trimpath \
+    -o "$scratch/$name/relay-payload/$server_arch/forwarditd" ./cmd/forwarditd
+done
 install -m 0755 "$CARGO_TARGET_DIR/$target/release/forward-it" "$scratch/$name/"
 install -m 0755 packaging/install.sh packaging/uninstall.sh packaging/install-relay.sh "$scratch/$name/"
 install -m 0644 README.md packaging/forward-it-relay.service "$scratch/$name/"
@@ -31,13 +35,13 @@ if command -v dpkg-deb >/dev/null; then
   install -m 0644 packaging/space.inds.ForwardIt.desktop "$deb/usr/share/applications/"
   cat > "$deb/DEBIAN/control" <<CONTROL
 Package: forward-it
-Version: 0.4.0
+Version: 0.4.1
 Section: net
 Priority: optional
 Architecture: $arch
 Maintainer: Forward It <forward-it@users.noreply.github.com>
-Depends: libc6 (>= 2.39), libgl1, libegl1, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libxrandr2, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, xdg-utils, xdg-desktop-portal
+Depends: libc6 (>= 2.39), libgl1, libegl1, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libxrandr2, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, xdg-utils, xdg-desktop-portal, openssh-client
 Description: Desktop TCP and UDP forwarding via a self-hosted relay
 CONTROL
-  dpkg-deb --root-owner-group --build "$deb" "dist/forward-it_0.4.0_$arch.deb"
+  dpkg-deb --root-owner-group --build "$deb" "dist/forward-it_0.4.1_$arch.deb"
 fi

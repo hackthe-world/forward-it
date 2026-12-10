@@ -72,7 +72,7 @@
         </div>
         <div>
           <dt>Works over IPv4, fails over IPv6</dt>
-          <dd>The VPS needs a public IPv6 address and an AAAA record. The relay must listen on <code>::</code>, which is the default for the shell route and the <strong>Listen on IPv4 and IPv6</strong> option in the app. Add the firewall rules for IPv6 too.</dd>
+          <dd>The VPS needs a public IPv6 address and an AAAA record. The relay always listens on <code>::</code> for both IPv4 and IPv6. IPv4-only relay configurations are rejected. Add the firewall rules for IPv6 too.</dd>
         </div>
         <div>
           <dt><samp>Paused</samp></dt>
@@ -95,11 +95,11 @@
     <section class="d-help" aria-labelledby="tech-title"><h2 id="tech-title">Technical details</h2>
 <dl class="d-spec" aria-label="Technical details">
           <div><dt>Tunnel</dt><dd><a href="https://github.com/fatedier/frp">frp</a> 0.72.0 with required TLS 1.3 and X25519MLKEM768 hybrid post-quantum key exchange. Classical-only peers are rejected. TLS is required and the agent authenticates with a per-relay token. One outbound TCP connection to the tunnel port, 7000 by default.</dd></div>
-          <div><dt>Protocols</dt><dd>TCP and UDP. The relay listens on IPv4 and IPv6 (<code>::</code>) or IPv4 only (<code>0.0.0.0</code>).</dd></div>
+          <div><dt>Protocols</dt><dd>TCP and UDP. The tunnel and public TCP/UDP ports always listen on IPv4 and IPv6 (<code>::</code>). Startup checks both families and rejects an IPv4-only configuration.</dd></div>
           <div><dt>Relay</dt><dd><code>forwarditd relay run</code> under systemd as an unprivileged <code>forward-it</code> user. It accepts public ports only from the range you set when you create it.</dd></div>
           <div><dt>Agent</dt><dd>A background service. On Linux it's a systemd user unit, and on Windows a service that starts at boot. Forwards keep running when the app is closed.</dd></div>
           <div><dt>Control</dt><dd>The desktop app manages the agent through a loopback-only API on the same machine. A private token and pinned certificate authenticate local requests. No account or hosted authentication is required.</dd></div>
-          <div><dt>Certificates</dt><dd>New 0.4.0 relay exports use ML-DSA-65 signatures. Existing certificates keep their original signature algorithm until you export and deploy a new relay configuration and import its pairing file.</dd></div>
+          <div><dt>Certificates</dt><dd>New 0.4.1 relay exports use ML-DSA-65 signatures. Existing certificates keep their original signature algorithm until you export and deploy a new relay configuration and import its pairing file.</dd></div>
           <div><dt>Credentials</dt><dd><code>pairing.json</code> holds the relay's address, certificate and token. It stays on your machine. The relay key never leaves the VPS.</dd></div>
         </dl>
     </section>

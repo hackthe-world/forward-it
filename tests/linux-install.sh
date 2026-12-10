@@ -15,6 +15,8 @@ MOCK
 chmod +x "$fixture/bin/systemctl"
 export PATH="$fixture/bin:$PATH"
 bash "$payload/install.sh"
+test -f "$XDG_DATA_HOME/forward-it/app/relay-payload/amd64/frps"
+test -f "$XDG_DATA_HOME/forward-it/app/relay-payload/arm64/forwarditd"
 cmp "$payload/forward-it" "$XDG_DATA_HOME/forward-it/app/forward-it"
 test -f "$XDG_DATA_HOME/applications/space.inds.ForwardIt.desktop"
 unit="$XDG_CONFIG_HOME/systemd/user/forward-it-agent.service"

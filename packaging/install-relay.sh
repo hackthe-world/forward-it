@@ -6,22 +6,20 @@ configuration=""
 relay_host=""
 tunnel=7000
 ports=20000-20100
-bind_address="::"
 usage() {
   echo 'Usage: sudo bash install-relay.sh --config /path/to/export'
-  echo '   or: sudo bash install-relay.sh --host relay.example.com [--tunnel-port 7000] [--ports 20000-20100] [--bind ::]'
+  echo '   or: sudo bash install-relay.sh --host relay.example.com [--tunnel-port 7000] [--ports 20000-20100]'
 }
 while (( $# )); do
   case "$1" in
     --help|-h) usage; exit 0 ;;
-    --config|--host|--tunnel-port|--ports|--bind)
+    --config|--host|--tunnel-port|--ports)
       if (( $# < 2 )); then usage >&2; exit 1; fi
       case "$1" in
         --config) configuration="$2" ;;
         --host) relay_host="$2" ;;
         --tunnel-port) tunnel="$2" ;;
         --ports) ports="$2" ;;
-        --bind) bind_address="$2" ;;
       esac
       shift 2 ;;
     *) usage >&2; exit 1 ;;
@@ -47,7 +45,7 @@ scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 if [[ -n "$relay_host" ]]; then
   "$payload/forwarditd" relay init --dir "$scratch/relay" --host "$relay_host" \
-    --tunnel-port "$tunnel" --ports "$ports" --bind "$bind_address"
+    --tunnel-port "$tunnel" --ports "$ports"
   configuration="$scratch/relay"
 else
   configuration="$(cd -- "$configuration" && pwd)"

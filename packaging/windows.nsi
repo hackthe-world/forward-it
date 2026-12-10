@@ -26,11 +26,12 @@ copyFiles:
   File "${PAYLOAD}\frpc.exe"
   File "${PAYLOAD}\LICENSE-frp"
   File "${PAYLOAD}\README.md"
+  File /r "${PAYLOAD}\relay-payload"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Forward It.lnk" "$INSTDIR\Forward It.exe"
   WriteRegStr HKLM "Software\Forward It" "Directory" "$INSTDIR"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "DisplayName" "Forward It"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "DisplayVersion" "0.4.0"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "DisplayVersion" "0.4.1"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "NoModify" 1
   WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "NoRepair" 1
@@ -51,6 +52,7 @@ Section "Uninstall"
   Delete "$INSTDIR\frpc.exe"
   Delete "$INSTDIR\LICENSE-frp"
   Delete "$INSTDIR\README.md"
+  RMDir /r "$INSTDIR\relay-payload"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt"

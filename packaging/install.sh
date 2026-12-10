@@ -69,6 +69,14 @@ for executable in forward-it forwarditd frpc; do
   install -m 0755 "$payload/$executable" "$install_root/$executable.new"
   mv -f "$install_root/$executable.new" "$install_root/$executable"
 done
+if [[ ! -d "$payload/relay-payload" ]]; then
+  echo 'Missing relay-payload. Extract the complete desktop archive.' >&2
+  exit 1
+fi
+rm -rf "$install_root/relay-payload.new"
+cp -R "$payload/relay-payload" "$install_root/relay-payload.new"
+rm -rf "$install_root/relay-payload"
+mv "$install_root/relay-payload.new" "$install_root/relay-payload"
 install -m 0755 "$payload/uninstall.sh" "$install_root/uninstall.sh"
 install -m 0644 "$payload/LICENSE-frp" "$payload/README.md" "$install_root/"
 cat > "$launcher.new" <<DESKTOP

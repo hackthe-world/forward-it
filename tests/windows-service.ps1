@@ -14,6 +14,14 @@ function Invoke-InstalledProcess([string]$Path, [string]$Arguments) {
 Invoke-InstalledProcess $exe '/S'
 $install = Join-Path $env:ProgramFiles 'Forward It'
 $daemon = Join-Path $install 'forwarditd.exe'
+foreach ($arch in @('amd64','arm64')) {
+    foreach ($binary in @('frps','forwarditd')) {
+        if (!(Test-Path (Join-Path $install "relay-payload/$arch/$binary"))) {
+            throw "Missing bundled Linux relay payload $arch/$binary"
+        }
+    }
+}
+
 $agent = Join-Path $env:LOCALAPPDATA 'forward-it\agent'
 $relay = Join-Path $env:RUNNER_TEMP 'forward-it-relay-fixture'
 

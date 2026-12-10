@@ -5,7 +5,6 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"net/netip"
 	"path/filepath"
 )
 
@@ -30,11 +29,11 @@ func checkRelay(dir string) error {
 	if !validPublicPort(config.BindPort) || config.Auth.Method != "token" || !credential.MatchString(config.Auth.Token) {
 		return errors.New("invalid relay port or authentication")
 	}
-	for _, address := range []string{config.BindAddr, config.ProxyBindAddr} {
-		ip, err := netip.ParseAddr(address)
-		if err != nil || ip.IsMulticast() {
-			return errors.New("invalid relay bind address")
-		}
+	if config.BindAddr != "::" || config.ProxyBindAddr != "::" {
+		return errors.New("relay tunnel and public TCP/UDP listeners must use :: for IPv4 and IPv6")
+	}
+	if err := requireDualStack(); err != nil {
+		return err
 	}
 	if len(config.AllowPorts) != 1 {
 		return errors.New("expected one relay port range")
