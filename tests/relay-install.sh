@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+payload="$(realpath "${1:?Pass the extracted Linux archive directory}")"
+fixture="$(mktemp -d)"
+trap 'rm -rf "$fixture"' EXIT
+mkdir -p "$fixture"/{bin,opt,varlib,units}
+cat /etc/passwd > "$fixture/passwd"
+cat /etc/group > "$fixture/group"
+if ! grep -q '^forward-it:' "$fixture/passwd"; then
+  printf 'forward-it:x:0:0:Forward It:/nonexistent:/bin/false\n' >> "$fixture/passwd"
+fi
+if ! grep -q '^forward-it:' "$fixture/group"; then
+  printf 'forward-it:x:0:\n' >> "$fixture/group"
+fi
+cat > "$fixture/bin/systemctl" <<'MOCK'
+#!/usr/bin/env bash
+case "$1" in
+  show-environment|daemon-reload|enable) exit 0 ;;
+  is-active) test -f "$FORWARD_IT_TEST_ACTIVE" ;;
+  stop) rm -f "$FORWARD_IT_TEST_ACTIVE" ;;
+  restart)
+    if test -f "$FORWARD_IT_TEST_FAIL"; then
+      rm -f "$FORWARD_IT_TEST_FAIL"
+      exit 1
+    fi
+    touch "$FORWARD_IT_TEST_ACTIVE" ;;
+  *) exit 1 ;;
+esac
+MOCK
+chmod +x "$fixture/bin/systemctl"
+unshare -Urnm bash -s -- "$fixture" "$payload" <<'TEST'
+set -euo pipefail
+fixture="$1"
+payload="$2"
+mount --make-rprivate /
+if [[ -d /run/nscd ]]; then
+  mkdir -p "$fixture/nscd"
+  mount --bind "$fixture/nscd" /run/nscd
+fi
+mount --bind "$fixture/passwd" /etc/passwd
+mount --bind "$fixture/group" /etc/group
+mount --bind "$fixture/opt" /opt
+mount --bind "$fixture/varlib" /var/lib
+mount --bind "$fixture/units" /etc/systemd/system
+export PATH="$fixture/bin:$PATH"
+export FORWARD_IT_TEST_ACTIVE="$fixture/active"
+export FORWARD_IT_TEST_FAIL="$fixture/fail"
+bash "$payload/install-relay.sh" --host 127.0.0.1
+/opt/forward-it/forwarditd relay check --dir /var/lib/forward-it/relay
+test -f /etc/systemd/system/forward-it-relay.service
+test "$(stat -c %a /var/lib/forward-it/relay/relay.key)" = 600
+test -f "$FORWARD_IT_TEST_ACTIVE"
+previous="$(sha256sum /var/lib/forward-it/relay/frps.json)"
+touch "$FORWARD_IT_TEST_FAIL"
+if bash "$payload/install-relay.sh" --host 127.0.0.1 --tunnel-port 7001; then
+  echo 'Expected a failed service restart' >&2
+  exit 1
+fi
+test "$previous" = "$(sha256sum /var/lib/forward-it/relay/frps.json)"
+test -f "$FORWARD_IT_TEST_ACTIVE"
+bash "$payload/install-relay.sh" --config /var/lib/forward-it/relay
+test "$previous" = "$(sha256sum /var/lib/forward-it/relay/frps.json)"
+echo 'PASS: relay script installation, private permissions, existing-config import and rollback'
+TEST

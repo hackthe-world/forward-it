@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+payload="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+data_root="${XDG_DATA_HOME:-$HOME/.local/share}"
+config_root="${XDG_CONFIG_HOME:-$HOME/.config}"
+state_root="${XDG_STATE_HOME:-$HOME/.local/state}"
+install_root="$data_root/forward-it/app"
+launcher="$data_root/applications/space.inds.ForwardIt.desktop"
+unit="$config_root/systemd/user/forward-it-agent.service"
+
+if [[ "$(uname -s)" != Linux ]]; then
+  echo 'This installer runs on Linux.' >&2
+  exit 1
+fi
+for tool in systemctl getconf install od; do
+  if ! command -v "$tool" >/dev/null; then
+    echo "Install the required tool: $tool" >&2
+    exit 1
+  fi
+done
+for executable in forward-it forwarditd frpc; do
+  if [[ ! -x "$payload/$executable" ]]; then
+    echo "Missing $executable. Run install.sh from the extracted Forward It archive." >&2
+    exit 1
+  fi
+done
+machine="$(uname -m)"
+binary_machine="$(od -An -tu2 -j18 -N2 "$payload/forward-it" | tr -d ' ')"
+case "$machine/$binary_machine" in
+  x86_64/62|aarch64/183) ;;
+  *) echo "Download the archive matching this machine's CPU ($machine)." >&2; exit 1 ;;
+esac
+libc="$(getconf GNU_LIBC_VERSION 2>/dev/null || true)"
+version="${libc#glibc }"
+if [[ "$libc" != glibc\ * || ! "$version" =~ ^([0-9]+)\.([0-9]+) ]] ||
+   (( BASH_REMATCH[1] < 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] < 39) )); then
+  echo 'This build requires glibc 2.39 or later.' >&2
+  exit 1
+fi
+systemctl --user show-environment >/dev/null
+for path in "$install_root" "$state_root" "$unit"; do
+  if [[ "$path" == *$'\n'* || "$path" == *$'\r'* ]]; then
+    echo 'Installation paths must not contain line breaks.' >&2
+    exit 1
+  fi
+done
+
+systemd_quote() {
+  local value="$1"
+  value="${value//\\/\\\\}"
+  value="${value//\"/\\\"}"
+  value="${value//%/%%}"
+  value="${value//\$/\$\$}"
+  printf '"%s"' "$value"
+}
+desktop_quote() {
+  local value="$1"
+  value="${value//\\/\\\\\\\\}"
+  value="${value//\"/\\\"}"
+  value="${value//\$/\\\$}"
+  value="${value//\`/\\\`}"
+  value="${value//%/%%}"
+  printf '"%s"' "$value"
+}
+
+install -d "$install_root" "$(dirname "$launcher")" "$(dirname "$unit")"
+for executable in forward-it forwarditd frpc; do
+  install -m 0755 "$payload/$executable" "$install_root/$executable.new"
+  mv -f "$install_root/$executable.new" "$install_root/$executable"
+done
+install -m 0755 "$payload/uninstall.sh" "$install_root/uninstall.sh"
+install -m 0644 "$payload/LICENSE-frp" "$payload/README.md" "$install_root/"
+cat > "$launcher.new" <<DESKTOP
+[Desktop Entry]
+Name=Forward It
+Comment=Manage TCP and UDP forwards through your VPS
+Exec=$(desktop_quote "$install_root/forward-it")
+Icon=network-server
+Terminal=false
+Type=Application
+Categories=Network;
+StartupWMClass=space.inds.ForwardIt
+DESKTOP
+mv -f "$launcher.new" "$launcher"
+cat > "$unit.new" <<UNIT
+[Unit]
+Description=Forward It agent
+
+[Service]
+ExecStart=$(systemd_quote "$install_root/forwarditd") agent run --dir $(systemd_quote "$state_root/forward-it/agent")
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
+UNIT
+mv -f "$unit.new" "$unit"
+systemctl --user daemon-reload
+if [[ -f "$state_root/forward-it/agent/agent.json" ]]; then
+  systemctl --user enable forward-it-agent.service
+  systemctl --user restart forward-it-agent.service
+fi
+if command -v update-desktop-database >/dev/null; then
+  update-desktop-database "$data_root/applications"
+fi
+printf 'Installed Forward It in %s\nOpen Forward It from your application menu to pair a relay.\n' "$install_root"

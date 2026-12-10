@@ -1,0 +1,4 @@
+packaging/frp-pq.patch text eol=lf
+packaging/*.sh text eol=lf
+scripts/*.sh text eol=lf
+tests/*.sh text eol=lf

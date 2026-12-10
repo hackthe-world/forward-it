@@ -18,6 +18,7 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/desktop/target}"
 cargo build --locked --release --manifest-path desktop/Cargo.toml --target "$target"
 CGO_ENABLED=0 go build -trimpath -o "$scratch/$name/forwarditd" ./cmd/forwarditd
 install -m 0755 "$CARGO_TARGET_DIR/$target/release/forward-it" "$scratch/$name/"
+install -m 0755 packaging/install.sh packaging/uninstall.sh packaging/install-relay.sh "$scratch/$name/"
 install -m 0644 README.md packaging/forward-it-relay.service "$scratch/$name/"
 tar -czf "dist/$name.tar.gz.new" -C "$scratch" "$name"
 mv -f "dist/$name.tar.gz.new" "dist/$name.tar.gz"
@@ -26,6 +27,7 @@ if command -v dpkg-deb >/dev/null; then
   deb="$scratch/deb"
   install -d "$deb/DEBIAN" "$deb/opt/forward-it" "$deb/usr/share/applications"
   cp -a "$scratch/$name/." "$deb/opt/forward-it/"
+  rm "$deb/opt/forward-it/frps" "$deb/opt/forward-it/forward-it-relay.service" "$deb/opt/forward-it/install-relay.sh"
   install -m 0644 packaging/space.inds.ForwardIt.desktop "$deb/usr/share/applications/"
   cat > "$deb/DEBIAN/control" <<CONTROL
 Package: forward-it

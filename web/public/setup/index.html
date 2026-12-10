@@ -108,7 +108,7 @@
 
           <li id="step-relay" class="d-step">
             <h3><span class="d-n" aria-hidden="true">2</span>Create the relay on your VPS</h3>
-            <p>Both options install the same relay. Use the app if you'd rather fill in a form. Use the shell if you live in SSH anyway. You also need the Linux archive for the VPS's CPU, <code>forward-it-linux-<span data-v="arch">amd64</span>.tar.gz</code>, on the machine you copy from.</p>
+            <p>Both options create relay configuration. The server is installed with <code>install-relay.sh</code>. Download the Linux archive for the VPS’s CPU, <code>forward-it-linux-<span data-v="arch">amd64</span>.tar.gz</code>, on the machine you copy from.</p>
 
             <div class="d-tabs" data-tabs>
               <div class="d-tablist" role="tablist" aria-label="How to create the relay" data-js>
@@ -118,7 +118,7 @@
 
               <div class="d-panel" role="tabpanel" id="panel-app" aria-labelledby="tab-app">
                 <h4 class="d-panel-title">Export from the app</h4>
-                <p>Open Forward It, sign in, and go to <strong>Relay setup</strong>. Fill in:</p>
+                <p>Open Forward It and go to <strong>Relay setup</strong>. Fill in:</p>
                 <dl class="d-fields">
                   <div><dt>Public hostname or IP</dt><dd><code data-v="host">relay.example.com</code></dd></div>
                   <div><dt>Agent tunnel port</dt><dd><code data-v="tunnel">7000</code></dd></div>
@@ -135,15 +135,10 @@ scp frps.json relay.pem relay.key <span data-v="user">root</span>@<span data-v="
                 <div class="d-cmd">
                   <div class="d-cmd-head"><span>On the VPS</span><button type="button" class="d-copy" data-copy hidden>Copy</button></div>
 <pre><code>tar -xzf forward-it-linux-<span data-v="arch">amd64</span>.tar.gz
-getent passwd forward-it &gt;/dev/null || sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin forward-it
-sudo install -d -m 0755 /opt/forward-it
-sudo install -m 0755 forward-it-linux-<span data-v="arch">amd64</span>/forwarditd forward-it-linux-<span data-v="arch">amd64</span>/frps /opt/forward-it/
-sudo install -m 0644 forward-it-linux-<span data-v="arch">amd64</span>/forward-it-relay.service /etc/systemd/system/
-sudo install -d -o forward-it -g forward-it -m 0700 /var/lib/forward-it /var/lib/forward-it/relay
-sudo install -o forward-it -g forward-it -m 0600 frps.json relay.pem relay.key /var/lib/forward-it/relay/
-rm frps.json relay.pem relay.key
-sudo systemctl daemon-reload
-sudo systemctl enable --now forward-it-relay</code></pre>
+mkdir -p forward-it-relay
+mv frps.json relay.pem relay.key forward-it-relay/
+sudo bash forward-it-linux-<span data-v="arch">amd64</span>/install-relay.sh \
+  --config "$PWD/forward-it-relay"</code></pre>
                 </div>
               </div>
 
@@ -157,16 +152,9 @@ sudo systemctl enable --now forward-it-relay</code></pre>
                 <div class="d-cmd">
                   <div class="d-cmd-head"><span>On the VPS</span><button type="button" class="d-copy" data-copy hidden>Copy</button></div>
 <pre><code>tar -xzf forward-it-linux-<span data-v="arch">amd64</span>.tar.gz
-getent passwd forward-it &gt;/dev/null || sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin forward-it
-sudo install -d -m 0755 /opt/forward-it
-sudo install -m 0755 forward-it-linux-<span data-v="arch">amd64</span>/forwarditd forward-it-linux-<span data-v="arch">amd64</span>/frps /opt/forward-it/
-sudo install -m 0644 forward-it-linux-<span data-v="arch">amd64</span>/forward-it-relay.service /etc/systemd/system/
-sudo install -d -o forward-it -g forward-it -m 0700 /var/lib/forward-it
-sudo /opt/forward-it/forwarditd relay init --dir /var/lib/forward-it/relay \
-  --host <span data-v="host">relay.example.com</span> --tunnel-port <span data-v="tunnel">7000</span> --ports <span data-v="range">20000-20100</span>
-sudo chown -R forward-it:forward-it /var/lib/forward-it/relay
-sudo systemctl daemon-reload
-sudo systemctl enable --now forward-it-relay
+sudo bash forward-it-linux-<span data-v="arch">amd64</span>/install-relay.sh \
+  --host <span data-v="host">relay.example.com</span> \
+  --tunnel-port <span data-v="tunnel">7000</span> --ports <span data-v="range">20000-20100</span>
 sudo install -m 0600 -o "$USER" /var/lib/forward-it/relay/pairing.json ~/pairing.json</code></pre>
                 </div>
                 <div class="d-cmd">
@@ -174,7 +162,7 @@ sudo install -m 0600 -o "$USER" /var/lib/forward-it/relay/pairing.json ~/pairing
 <pre><code>scp <span data-v="user">root</span>@<span data-v="scphost">relay.example.com</span>:pairing.json .
 ssh <span data-v="user">root</span>@<span data-v="host">relay.example.com</span> rm pairing.json</code></pre>
                 </div>
-                <p class="d-aside">The relay listens on IPv4 and IPv6 by default. On an IPv4-only VPS, add <code>--bind 0.0.0.0</code> to <code>relay init</code>.</p>
+                <p class="d-aside">The relay listens on IPv4 and IPv6 by default. On an IPv4-only VPS, add <code>--bind 0.0.0.0</code> to <code>install-relay.sh</code>.</p>
               </div>
             </div>
 

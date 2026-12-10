@@ -40,6 +40,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/forward-smoke"
           tar -xzf "dist/forward-it-linux-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP/forward-smoke"
+          bash tests/linux-install.sh "$RUNNER_TEMP/forward-smoke/forward-it-linux-${{ matrix.arch }}"
+          sudo bash tests/relay-install.sh "$RUNNER_TEMP/forward-smoke/forward-it-linux-${{ matrix.arch }}"
           sudo unshare -n bash -c 'ip link set lo up && python3 scripts/smoke.py "$1"' _ "$RUNNER_TEMP/forward-smoke/forward-it-linux-${{ matrix.arch }}"
       - uses: actions/upload-artifact@v4
         with:
