@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 )
@@ -33,7 +32,6 @@ type agent struct {
 	admin    string
 	password string
 	control  controlInfo
-	clerk    clerkAccess
 	client   *http.Client
 	started  time.Time
 
@@ -72,6 +70,17 @@ func runAgent(ctx context.Context, dir string) error {
 		return err
 	}
 	if err := settings.validate(); err != nil {
+		return err
+	}
+	// Rewrite legacy settings through the current schema while holding the state lock.
+	// Relay credentials and forwards are preserved, and retired account fields are dropped.
+	settings.LegacyAccount = nil
+	settings.LegacyPort = 0
+	settings.LegacyPassword = ""
+	if err := writeJSON(filepath.Join(dir, agentFile), settings); err != nil {
+		return err
+	}
+	if err := writePrivate(filepath.Join(dir, certFile), []byte(settings.Relay.Certificate)); err != nil {
 		return err
 	}
 	path := filepath.Join(dir, forwardsFile)
@@ -278,11 +287,6 @@ func (a *agent) handler() http.Handler {
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get("X-Forward-It") != "1" {
 			http.Error(w, "Missing Forward It request header", http.StatusForbidden)
-			return
-		}
-		idToken, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if err := a.clerk.verify(r.Context(), a.settings.Clerk, idToken); err != nil {
-			respondError(w, http.StatusUnauthorized, err)
 			return
 		}
 		mux.ServeHTTP(w, r)

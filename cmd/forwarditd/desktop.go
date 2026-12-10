@@ -17,7 +17,6 @@ import (
 
 func desktopRequest(ctx context.Context, dir, action string, input io.Reader, output io.Writer) error {
 	var data struct {
-		IDToken string  `json:"idToken"`
 		Rule    forward `json:"rule"`
 		Name    string  `json:"name"`
 		Enabled *bool   `json:"enabled"`
@@ -83,7 +82,6 @@ func desktopRequest(ctx context.Context, dir, action string, input io.Reader, ou
 	}
 	request.Header.Set("X-Forward-It-Token", control.Token)
 	request.Header.Set("X-Forward-It", "1")
-	request.Header.Set("Authorization", "Bearer "+data.IDToken)
 	if body != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}

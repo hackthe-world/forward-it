@@ -2,7 +2,7 @@ use super::{
     ACCENT, BACKGROUND, Desktop, ForwardForm, Job, MUTED, Page, SURFACE, WARNING, card, field,
     primary,
 };
-use crate::backend::{Ports, Rule, Session, Status};
+use crate::backend::{Ports, Rule, Status};
 use eframe::egui::{self, Align, Frame, Layout, Margin, RichText, Vec2};
 use serde_json::{Value, json};
 
@@ -73,55 +73,41 @@ impl ForwardForm {
 
 impl Desktop {
     pub(super) fn workspace(&mut self, ctx: &egui::Context) {
-        if self.session.is_some() {
-            egui::SidePanel::left("navigation")
-                .exact_width(174.0)
-                .resizable(false)
-                .frame(Frame::new().fill(SURFACE).inner_margin(Margin::same(16)))
-                .show(ctx, |ui| {
-                    ui.label(
-                        RichText::new("Forward It")
-                            .size(24.0)
-                            .strong()
-                            .color(ACCENT),
-                    );
-                    ui.add_space(20.0);
-                    for (page, label) in [
-                        (Page::Overview, "Overview"),
-                        (Page::Forwards, "Port forwards"),
-                        (Page::Relay, "Relay setup"),
-                        (Page::Help, "Help"),
-                    ] {
-                        let selected = self.page == page;
-                        if ui
-                            .add_sized(
-                                [ui.available_width(), 34.0],
-                                egui::Button::new(RichText::new(label).color(if selected {
-                                    ACCENT
-                                } else {
-                                    MUTED
-                                }))
-                                .selected(selected),
-                            )
-                            .clicked()
-                        {
-                            self.page = page;
-                        }
+        egui::SidePanel::left("navigation")
+            .exact_width(174.0)
+            .resizable(false)
+            .frame(Frame::new().fill(SURFACE).inner_margin(Margin::same(16)))
+            .show(ctx, |ui| {
+                ui.label(
+                    RichText::new("Forward It")
+                        .size(24.0)
+                        .strong()
+                        .color(ACCENT),
+                );
+                ui.add_space(20.0);
+                for (page, label) in [
+                    (Page::Overview, "Overview"),
+                    (Page::Forwards, "Port forwards"),
+                    (Page::Relay, "Relay setup"),
+                    (Page::Help, "Help"),
+                ] {
+                    let selected = self.page == page;
+                    if ui
+                        .add_sized(
+                            [ui.available_width(), 34.0],
+                            egui::Button::new(RichText::new(label).color(if selected {
+                                ACCENT
+                            } else {
+                                MUTED
+                            }))
+                            .selected(selected),
+                        )
+                        .clicked()
+                    {
+                        self.page = page;
                     }
-                    ui.with_layout(Layout::bottom_up(Align::LEFT), |ui| {
-                        if ui
-                            .add_enabled(self.busy.is_none(), egui::Button::new("Sign out"))
-                            .clicked()
-                        {
-                            self.session = None;
-                            self.status = None;
-                            self.notice.clear();
-                            self.editor = None;
-                            self.remove = None;
-                        }
-                    });
-                });
-        }
+                }
+            });
         egui::CentralPanel::default()
             .frame(Frame::new().fill(BACKGROUND).inner_margin(Margin::same(24)))
             .show(ctx, |ui| {
@@ -142,12 +128,8 @@ impl Desktop {
                                 ACCENT
                             }));
                         }
-                        let Some(session) = self.session.clone() else {
-                            self.welcome(ui);
-                            return;
-                        };
                         match self.page {
-                            Page::Overview => self.overview(ui, &session),
+                            Page::Overview => self.overview(ui),
                             Page::Forwards => self.forwards(ui),
                             Page::Relay => {
                                 heading(
@@ -161,103 +143,32 @@ impl Desktop {
                         }
                     });
             });
-        if let Some(session) = self.session.clone() {
-            self.forward_modal(ctx, &session);
-            self.remove_modal(ctx, &session);
-        }
+        self.forward_modal(ctx);
+        self.remove_modal(ctx);
     }
 
-    fn welcome(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(22.0);
-        ui.label(RichText::new("Forward It").color(ACCENT).strong());
-        heading(
-            ui,
-            "Share a local service",
-            "Give your game server or app a public address through a Linux VPS you control.",
-        );
-        ui.add_space(10.0);
-        ui.columns(2, |cols| {
-            self.sign_in(&mut cols[0]);
-            card().show(&mut cols[1], |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.heading("Set up your first forward");
-                for (title, description) in [
-                    (
-                        "Prepare a relay",
-                        "Export the relay files and install them on your VPS.",
-                    ),
-                    (
-                        "Pair this machine",
-                        "Import the pairing file on the machine hosting your service.",
-                    ),
-                    (
-                        "Share an address",
-                        "Choose a local target and a public port, then copy the endpoint.",
-                    ),
-                ] {
-                    ui.add_space(4.0);
-                    ui.label(RichText::new(title).strong());
-                    ui.label(RichText::new(description).color(MUTED));
-                }
-                ui.add_space(4.0);
-                ui.hyperlink_to(
-                    "Read the setup guide ↗",
-                    "https://forward-it.hackthe.world/setup/",
-                );
-            });
-        });
-    }
-
-    fn overview(&mut self, ui: &mut egui::Ui, session: &Session) {
+    fn overview(&mut self, ui: &mut egui::Ui) {
         heading(
             ui,
             "Overview",
             "Background service and relay status for this machine.",
         );
-        if !self
-            .agent
-            .as_ref()
-            .is_some_and(|agent| agent.clerk.is_some())
-        {
-            let migrating = self.agent.is_some();
+        if self.agent.is_none() {
             card().show(ui, |ui| {
-                ui.heading(if migrating {
-                    "Link your existing agent"
-                } else {
-                    "Pair this machine"
-                });
-                ui.label(if migrating {
-                    "Link this Clerk account to your existing forwards."
-                } else {
-                    "Import the pairing file generated for your VPS relay."
-                });
+                ui.heading("Connect this machine to your relay");
+                ui.label("Import pairing.json from the relay export to configure this machine’s background service.");
                 ui.add_space(8.0);
-                let label = if migrating {
-                    "Link existing agent"
-                } else {
-                    "Import pairing file…"
-                };
-                if ui
-                    .add_enabled(self.busy.is_none(), primary(label))
-                    .clicked()
+                if ui.add_enabled(self.busy.is_none(), primary("Import pairing file…")).clicked()
+                    && let Some(file) = rfd::FileDialog::new()
+                        .add_filter("Relay pairing file", &["json"]).pick_file()
                 {
-                    let file = if migrating {
-                        None
-                    } else {
-                        rfd::FileDialog::new()
-                            .add_filter("Relay pairing file", &["json"])
-                            .pick_file()
-                    };
-                    if migrating || file.is_some() {
-                        self.submit(
-                            Job::Pair(self.clerk.clone(), session.clone(), file),
-                            "Setting up this agent…",
-                        );
-                    }
+                    self.submit(Job::Pair(file), "Pairing this machine…");
                 }
-                if !migrating && ui.link("Create a relay first").clicked() {
+                ui.add_space(8.0);
+                if ui.link("Set up a relay first").clicked() {
                     self.page = Page::Relay;
                 }
+                ui.hyperlink_to("VPS installation guide", "https://forward-it.hackthe.world/setup/");
             });
             return;
         }
@@ -302,6 +213,19 @@ impl Desktop {
                 None => {
                     ui.label(RichText::new(&self.status_error).color(WARNING));
                 }
+            }
+            ui.add_space(8.0);
+            if ui
+                .add_enabled(
+                    self.busy.is_none(),
+                    egui::Button::new("Update relay pairing…"),
+                )
+                .clicked()
+                && let Some(file) = rfd::FileDialog::new()
+                    .add_filter("Relay pairing file", &["json"])
+                    .pick_file()
+            {
+                self.submit(Job::Pair(file), "Updating relay pairing…");
             }
         });
         let Some(status) = status else {
@@ -466,10 +390,9 @@ impl Desktop {
                 if ui
                     .add_enabled(self.busy.is_none(), egui::Button::new(toggle))
                     .clicked()
-                    && let Some(session) = &self.session
                 {
                     self.submit(
-                        Job::SetEnabled(session.clone(), rule.name.clone(), is_paused),
+                        Job::SetEnabled(rule.name.clone(), is_paused),
                         "Updating forward…",
                     );
                 }
@@ -483,7 +406,7 @@ impl Desktop {
         });
     }
 
-    fn forward_modal(&mut self, ctx: &egui::Context, session: &Session) {
+    fn forward_modal(&mut self, ctx: &egui::Context) {
         let Some(form) = self.editor.as_mut() else {
             return;
         };
@@ -555,10 +478,7 @@ impl Desktop {
         }
         if let Some((original, spec)) = save {
             match spec {
-                Ok(spec) => self.submit(
-                    Job::SaveForward(session.clone(), original, spec),
-                    "Saving forward…",
-                ),
+                Ok(spec) => self.submit(Job::SaveForward(original, spec), "Saving forward…"),
                 Err(message) => {
                     self.notice = message;
                     self.error = true;
@@ -567,7 +487,7 @@ impl Desktop {
         }
     }
 
-    fn remove_modal(&mut self, ctx: &egui::Context, session: &Session) {
+    fn remove_modal(&mut self, ctx: &egui::Context) {
         let Some(name) = self.remove.clone() else {
             return;
         };
@@ -585,7 +505,7 @@ impl Desktop {
             self.remove = None;
         }
         if confirm {
-            self.submit(Job::Remove(session.clone(), name), "Removing forward…");
+            self.submit(Job::Remove(name), "Removing forward…");
         }
     }
 

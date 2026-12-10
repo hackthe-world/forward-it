@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use backend::{AgentSettings, Clerk, Result, Session, Status};
+use backend::{AgentSettings, Result, Status};
 use eframe::egui::{self, Color32, Frame, Margin, RichText, Stroke, TextEdit, Vec2};
 use serde_json::{Value, json};
 
@@ -28,19 +28,17 @@ const FOCUS: Color32 = Color32::from_rgb(137, 152, 164);
 const WARNING: Color32 = Color32::from_rgb(201, 165, 165);
 
 enum Job {
-    Login(Clerk, Option<String>),
-    Pair(Clerk, Session, Option<PathBuf>),
+    Pair(PathBuf),
     Start,
     Stop,
-    Status(Session),
-    SaveForward(Session, Option<String>, Value),
-    SetEnabled(Session, String, bool),
-    Remove(Session, String),
+    Status,
+    SaveForward(Option<String>, Value),
+    SetEnabled(String, bool),
+    Remove(String),
     Export(PathBuf, String, bool, String, String),
 }
 
 enum Change {
-    SignedIn(Session),
     Paired,
     Status(Status),
     ForwardSaved,
@@ -49,21 +47,17 @@ enum Change {
 
 fn perform(dir: &std::path::Path, job: Job) -> Result<Change> {
     match job {
-        Job::Login(clerk, owner) => {
-            let session = backend::login(&clerk)?;
-            if owner.is_some_and(|owner| owner != session.subject) {
-                return Err("Sign in with the Clerk account that paired this agent.".into());
-            }
-            Ok(Change::SignedIn(session))
-        }
-        Job::Pair(clerk, session, pairing) => {
-            if pairing.is_none() && dir.join("control.json").exists() {
+        Job::Pair(pairing) => {
+            if dir.join("control.json").exists() {
                 platform::stop(dir)?;
             }
-            backend::enroll(dir, &clerk, &session, pairing.as_deref())?;
+            backend::pair(dir, &pairing)?;
             Ok(Change::Paired)
         }
         Job::Start => {
+            if dir.join("control.json").exists() {
+                platform::stop(dir)?;
+            }
             platform::start(dir)?;
             Ok(Change::Notice("Forward It service started.".into()))
         }
@@ -71,24 +65,18 @@ fn perform(dir: &std::path::Path, job: Job) -> Result<Change> {
             platform::stop(dir)?;
             Ok(Change::Notice("Forward It service stopped.".into()))
         }
-        Job::Status(session) => Ok(Change::Status(backend::status(dir, &session)?)),
-        Job::SaveForward(session, original, rule) => {
+        Job::Status => Ok(Change::Status(backend::status(dir)?)),
+        Job::SaveForward(original, rule) => {
             let method = if original.is_some() { "edit" } else { "add" };
             backend::json_request(
                 dir,
                 method,
-                &session,
                 json!({ "name": original.unwrap_or_default(), "rule": rule }),
             )?;
             Ok(Change::ForwardSaved)
         }
-        Job::SetEnabled(session, name, enabled) => {
-            backend::json_request(
-                dir,
-                "enable",
-                &session,
-                json!({ "name": name, "enabled": enabled }),
-            )?;
+        Job::SetEnabled(name, enabled) => {
+            backend::json_request(dir, "enable", json!({ "name": name, "enabled": enabled }))?;
             Ok(Change::Notice(
                 if enabled {
                     "Forward enabled."
@@ -98,8 +86,8 @@ fn perform(dir: &std::path::Path, job: Job) -> Result<Change> {
                 .into(),
             ))
         }
-        Job::Remove(session, name) => {
-            backend::json_request(dir, "remove", &session, json!({ "name": name }))?;
+        Job::Remove(name) => {
+            backend::json_request(dir, "remove", json!({ "name": name }))?;
             Ok(Change::Notice("Forward removed.".into()))
         }
         Job::Export(path, host, dual, port, range) => {
@@ -151,8 +139,6 @@ impl Default for ForwardForm {
 struct Desktop {
     agent: Option<AgentSettings>,
     dir: PathBuf,
-    clerk: Clerk,
-    session: Option<Session>,
     job: Sender<Job>,
     results: Receiver<(bool, Result<Change>)>,
     busy: Option<&'static str>,
@@ -176,17 +162,13 @@ impl Desktop {
     fn new(ctx: &egui::Context) -> Result<Self> {
         let dir = backend::agent_dir()?;
         let agent = backend::settings(&dir)?;
-        let clerk = agent
-            .as_ref()
-            .and_then(|settings| settings.clerk.as_ref())
-            .map_or_else(Clerk::default, |owner| owner.clerk.clone());
         let (job, queue) = mpsc::channel();
         let (report, results) = mpsc::channel();
         let context = ctx.clone();
         let worker_dir = dir.clone();
         thread::spawn(move || {
             while let Ok(job) = queue.recv() {
-                let polling = matches!(job, Job::Status(_));
+                let polling = matches!(job, Job::Status);
                 if report.send((polling, perform(&worker_dir, job))).is_err() {
                     break;
                 }
@@ -196,8 +178,6 @@ impl Desktop {
         Ok(Self {
             agent,
             dir,
-            clerk,
-            session: None,
             job,
             results,
             busy: None,
@@ -230,17 +210,12 @@ impl Desktop {
         while let Ok((poll, result)) = self.results.try_recv() {
             if poll {
                 self.polling = false;
-                if self.session.is_some() {
+                if self.agent.is_some() {
                     match result {
                         Ok(Change::Status(status)) => self.status = Some(status),
                         Err(err) => {
                             self.status = None;
                             self.status_error = err.to_string();
-                            if self.status_error.contains("Clerk sign-in expired") {
-                                self.session = None;
-                                self.notice = "Your Clerk session expired. Sign in again.".into();
-                                self.error = true;
-                            }
                         }
                         _ => {}
                     }
@@ -250,7 +225,6 @@ impl Desktop {
             self.busy = None;
             self.next_poll = Instant::now();
             match result {
-                Ok(Change::SignedIn(session)) => self.session = Some(session),
                 Ok(Change::Paired) => match backend::settings(&self.dir) {
                     Ok(settings) => {
                         self.agent = settings;
@@ -273,80 +247,21 @@ impl Desktop {
                 }
             }
         }
-        if self
-            .agent
-            .as_ref()
-            .is_some_and(|settings| settings.clerk.is_some())
-            && let Some(session) = &self.session
-        {
+        if self.agent.is_some() {
             if self.busy.is_none() && !self.polling && Instant::now() >= self.next_poll {
-                self.polling = self.job.send(Job::Status(session.clone())).is_ok();
+                self.polling = self.job.send(Job::Status).is_ok();
                 self.next_poll = Instant::now() + Duration::from_secs(3);
             }
             ctx.request_repaint_after(Duration::from_millis(300));
         }
     }
 
-    fn sign_in(&mut self, ui: &mut egui::Ui) {
-        card().show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.heading("Sign in");
-            ui.label(
-                if self
-                    .agent
-                    .as_ref()
-                    .is_some_and(|settings| settings.clerk.is_some())
-                {
-                    "Use the account that paired this machine to manage its forwards."
-                } else {
-                    "Use your account to pair this machine and manage its port forwards."
-                },
-            );
-            ui.add_space(10.0);
-            if ui
-                .add_enabled(
-                    self.busy.is_none(),
-                    primary("Continue in browser").min_size(Vec2::new(172.0, 34.0)),
-                )
-                .clicked()
-            {
-                let owner = self
-                    .agent
-                    .as_ref()
-                    .and_then(|settings| settings.clerk.as_ref())
-                    .map(|owner| owner.subject.clone());
-                self.submit(
-                    Job::Login(self.clerk.clone(), owner),
-                    "Complete sign-in in your browser…",
-                );
-            }
-            ui.label(
-                RichText::new("Google, GitHub, or another Clerk sign-in method.").color(MUTED),
-            );
-            if self
-                .agent
-                .as_ref()
-                .is_none_or(|settings| settings.clerk.is_none())
-            {
-                ui.add_space(6.0);
-                ui.collapsing("Clerk configuration", |ui| {
-                    field(
-                        ui,
-                        "Discovery URL",
-                        &mut self.clerk.discovery_url,
-                        "https://…",
-                    );
-                    field(ui, "Public client ID", &mut self.clerk.client_id, "");
-                });
-            }
-        });
-    }
-
     fn relay(&mut self, ui: &mut egui::Ui) {
         card().show(ui, |ui| {
             ui.heading("Create a relay");
+            ui.hyperlink_to("VPS installation guide", "https://forward-it.hackthe.world/setup/");
             ui.label(
-                "Export the relay configuration and pairing file for a Linux VPS you control.",
+                "Export the relay configuration and pairing file for a Linux VPS you control. Deploy the relay files on the VPS using the setup guide.",
             );
             field(
                 ui,

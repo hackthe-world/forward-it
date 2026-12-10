@@ -8,6 +8,7 @@ on:
       - 'cmd/**'
       - 'packaging/**'
       - 'scripts/**'
+      - 'tests/**'
       - 'go.*'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
@@ -25,7 +26,7 @@ jobs:
           - runner: ubuntu-24.04-arm
             arch: arm64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -35,6 +36,11 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libgl-dev libegl-dev
       - run: go test ./...
       - run: scripts/package.sh
+      - name: Verify packaged forwarding and local authentication
+        run: |
+          mkdir -p "$RUNNER_TEMP/forward-smoke"
+          tar -xzf "dist/forward-it-linux-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP/forward-smoke"
+          sudo unshare -n bash -c 'ip link set lo up && python3 scripts/smoke.py "$1"' _ "$RUNNER_TEMP/forward-smoke/forward-it-linux-${{ matrix.arch }}"
       - uses: actions/upload-artifact@v4
         with:
           name: forward-it-linux-${{ matrix.arch }}
@@ -42,7 +48,7 @@ jobs:
 
   windows:
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

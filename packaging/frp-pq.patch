@@ -1,0 +1,26 @@
+--- a/pkg/transport/tls.go
++++ b/pkg/transport/tls.go
+@@ -100,7 +100,10 @@
+ }
+ 
+ func NewServerTLSConfig(certPath, keyPath, caPath string) (*tls.Config, error) {
+-	base := &tls.Config{}
++	base := &tls.Config{
++        MinVersion: tls.VersionTLS13,
++        CurvePreferences: []tls.CurveID{tls.X25519MLKEM768},
++    }
+ 
+ 	if certPath == "" || keyPath == "" {
+ 		// server will generate tls conf by itself
+@@ -147,7 +150,10 @@
+ 	useSystemCa bool,
+ 	systemCertPool func() (*x509.CertPool, error),
+ ) (*tls.Config, error) {
+-	base := &tls.Config{}
++	base := &tls.Config{
++        MinVersion: tls.VersionTLS13,
++        CurvePreferences: []tls.CurveID{tls.X25519MLKEM768},
++    }
+ 
+ 	if certPath != "" && keyPath != "" {
+ 		cert, err := newCustomTLSKeyPair(certPath, keyPath)
