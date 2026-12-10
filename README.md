@@ -15,6 +15,26 @@ In **Applications**, edit all mappings together, pause or resume the entire appl
 
 On Linux the background service is enabled for the user's systemd session. On Windows it starts at boot under the Windows Service Control Manager. Closing the desktop app leaves forwards running. The operating-system account that owns the private state directory controls its saved configuration.
 
+## Headless home servers and server-to-server forwarding
+
+Use a public VPS as the relay and install the headless client on the private/home server. The home server makes an outbound connection, so CGNAT and closed router ports do not require publishing the home IP. Other people connect to the VPS's public IPv4/IPv6 endpoints. The VPS operator still sees the tunnel's source address.
+
+Download `Forward-It-Headless-Linux.sh` from the release. This single installer bundles the static `forwarditd` and `frpc` binaries for x86_64 and ARM64. It requires Linux, Bash, systemd and standard system tools, with no GUI or graphical libraries. Copy the relay's private `pairing.json` to the home server, then run:
+
+```sh
+sudo bash Forward-It-Headless-Linux.sh --pairing ./pairing.json \
+  --name "Home services" \
+  --tcp 20000=127.0.0.1:8080 \
+  --udp 20001=192.168.1.20:2456 \
+  --both '20002=[::1]:7777'
+```
+
+Repeat `--tcp`, `--udp` or `--both` for each mapping. Public ports must be in the relay's allowed range. A target can be this server's loopback address or another reachable LAN machine. The installer validates the full configuration before changing the service. Supplying mappings replaces this client's saved mappings; `--forwards ./forwards.json` imports a complete configuration instead. Re-running the installer without either preserves the saved mappings and pairing.
+
+The system service runs as `forward-it-agent` and starts at boot. Private state is under `/var/lib/forward-it-agent/agent`, with binaries in `/opt/forward-it-agent`. Use `journalctl -u forward-it-agent` to check relay connectivity and forwarding errors. Run the same installer with `--uninstall` to remove the service and binaries while preserving private settings.
+
+The relay and headless client are separate roles. On the VPS use `install-relay.sh`; on the private server use the headless client installer. Keep application authentication enabled on the service you expose, and test through the public endpoint before sharing it.
+
 ## Automatic relay setup over SSH
 
 The native Windows and Linux apps read explicit aliases from OpenSSH configuration and `Include` files. Discovery does not scan the network or connect to every host. Select a host or enter `user@hostname` to check its architecture, systemd, and installation access. OpenSSH uses your configured keys, agent, identity files, ports, and jump hosts. Install OpenSSH Client first if it is missing. Password entry is not supported by this version; use key or agent authentication and root or passwordless sudo.

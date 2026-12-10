@@ -1,0 +1,113 @@
+name: Release headless client
+on:
+  workflow_dispatch:
+    inputs:
+      desktop_run:
+        description: Successful desktop-package run with identical binary source
+        required: true
+        default: '48616165973'
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify the reused binaries came from checked, unchanged source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DESKTOP_RUN: ${{ inputs.desktop_run }}
+        run: |
+          [[ "$DESKTOP_RUN" =~ ^[0-9]+$ ]]
+          result="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DESKTOP_RUN" --jq '.conclusion')"
+          test "$result" = success
+          source="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DESKTOP_RUN" --jq '.head_sha')"
+          git diff --exit-code "$source" HEAD -- cmd desktop go.mod go.sum \
+            packaging/frp-pq.patch packaging/install-relay.sh packaging/forward-it-relay.service \
+            packaging/install.sh packaging/uninstall.sh packaging/space.inds.ForwardIt.desktop \
+            scripts/build-frp.sh scripts/build-frp.ps1 scripts/package.sh scripts/package-windows.ps1 packaging/windows.nsi
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.desktop_run }}
+          pattern: forward-it-linux-*
+          merge-multiple: true
+          path: checked
+      - run: python3 scripts/package-headless.py --archives checked --output dist/Forward-It-Headless-Linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forward-it-headless-linux
+          path: dist/Forward-It-Headless-Linux.sh
+
+  test:
+    needs: bundle
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.desktop_run }}
+          name: forward-it-linux-${{ matrix.arch }}
+          path: checked
+      - uses: actions/download-artifact@v4
+        with:
+          name: forward-it-headless-linux
+          path: bundle
+      - name: Verify the standalone client with the real daemon
+        run: |
+          mkdir -p "$RUNNER_TEMP/headless-native"
+          tar -xzf "checked/forward-it-linux-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP/headless-native"
+          sudo bash tests/headless-install.sh \
+            "$RUNNER_TEMP/headless-native/forward-it-linux-${{ matrix.arch }}" \
+            bundle/Forward-It-Headless-Linux.sh
+
+  release:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.desktop_run }}
+          merge-multiple: true
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: forward-it-headless-linux
+          path: release
+      - name: Publish the checked desktop and headless clients
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/Cargo.toml | head -1)"
+          cd release
+          sha256sum *.exe *.deb *.tar.gz *.sh > SHA256SUMS
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft > "$RUNNER_TEMP/release-draft" 2>/dev/null; then
+            test "$(cat "$RUNNER_TEMP/release-draft")" = true
+            gh release upload "v$version" * --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "v$version" * --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --title "Forward It $version" \
+              --notes-file "$GITHUB_WORKSPACE/packaging/release-notes.md" --draft
+          fi
+          gh release edit "v$version" --repo "$GITHUB_REPOSITORY" --draft=false
