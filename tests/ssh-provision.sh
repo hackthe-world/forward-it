@@ -67,7 +67,7 @@ CONFIG
 server=$!
 trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true' EXIT
 for attempt in {1..30}; do
-  if ssh-keyscan -T 1 -p "$port" 127.0.0.1 > "$fixture/home/.ssh/known_hosts" 2>/dev/null; then break; fi
+  if ssh-keyscan -T 1 -p "$port" 127.0.0.1 > "$fixture/home/.ssh/known hosts" 2>/dev/null; then break; fi
   sleep 0.1
 done
 cat > "$fixture/home/.ssh/config" <<CONFIG
@@ -77,7 +77,7 @@ Host forward-it-fixture
   Port $port
   IdentityFile $fixture/identity
   IdentitiesOnly yes
-  UserKnownHostsFile $fixture/home/.ssh/known_hosts
+  UserKnownHostsFile "$fixture/home/.ssh/known hosts"
 CONFIG
 export HOME="$fixture/home" XDG_STATE_HOME="$fixture/state"
 export FORWARD_IT_TEST_HOST=forward-it-fixture
