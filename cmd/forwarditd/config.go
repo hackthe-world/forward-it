@@ -2,7 +2,8 @@ package main
 
 import (
 	"crypto"
-	"crypto/ed25519"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/x509"
@@ -201,11 +202,11 @@ func randomCredential() (string, error) {
 }
 
 func newCertificate(host string) ([]byte, []byte, error) {
-	public, private, err := ed25519.GenerateKey(rand.Reader)
+	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, nil, err
 	}
-	return certificateForKey(host, public, private)
+	return certificateForKey(host, &private.PublicKey, private)
 }
 
 func newRelayCertificate(host string) ([]byte, []byte, error) {
