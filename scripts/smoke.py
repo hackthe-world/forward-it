@@ -173,7 +173,7 @@ def main(package):
             shutdown(client)
             shutdown(relay_process)
             public6 = free_port()
-            while public6 in (public, tunnel):
+            while public6 in (public, tunnel) or min(public, public6) <= tunnel <= max(public, public6):
                 public6 = free_port()
             relay6 = root / "relay6"
             subprocess.run([daemon, "relay", "init", "--dir", str(relay6), "--host", "::1",

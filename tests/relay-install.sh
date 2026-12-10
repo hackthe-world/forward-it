@@ -36,6 +36,7 @@ set -euo pipefail
 fixture="$1"
 payload="$2"
 mount --make-rprivate /
+ip link set lo up
 if [[ -d /run/nscd ]]; then
   mkdir -p "$fixture/nscd"
   mount --bind "$fixture/nscd" /run/nscd
