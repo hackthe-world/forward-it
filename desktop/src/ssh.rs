@@ -17,7 +17,6 @@ pub struct Host {
     pub hostname: String,
     pub user: String,
     pub port: u16,
-    known_hosts: String,
 }
 
 #[derive(Clone, Debug)]
@@ -227,7 +226,6 @@ pub fn resolve(target: &str) -> Result<Host> {
         hostname,
         user,
         port,
-        known_hosts: value("userknownhostsfile "),
     })
 }
 
@@ -238,7 +236,7 @@ fn pins() -> Result<PathBuf> {
         .join("ssh-known-hosts"))
 }
 
-fn ssh(host: &Host, script: &str) -> Result<Command> {
+fn ssh_command(host: &Host, script: &str, pin: Option<&Path>) -> Result<Command> {
     let mut command = Command::new("ssh");
     command.args([
         "-T",
@@ -265,19 +263,37 @@ fn ssh(host: &Host, script: &str) -> Result<Command> {
         "-o",
         "ControlPath=none",
     ]);
-    let path = pins()?;
-    if path.exists() {
+    if let Some(path) = pin {
         let pin = path.to_string_lossy().replace('\\', "/");
         if pin.contains(['"', '\r', '\n']) {
             return Err("SSH state paths cannot contain quotes or line breaks.".into());
         }
-        command.arg("-o").arg(format!(
-            "UserKnownHostsFile={} \"{}\"",
-            host.known_hosts, pin
-        ));
+        command
+            .arg("-o")
+            .arg(format!("UserKnownHostsFile=\"{}\"", pin));
     }
+    command.env("LC_ALL", "C");
     command.arg("--").arg(&host.alias).arg(script);
     Ok(command)
+}
+
+fn ssh(host: &Host, script: &str) -> Result<Command> {
+    let path = pins()?;
+    if path.exists() {
+        // Preserve OpenSSH's original known-host configuration, including quoted paths.
+        // The app's verified pins are a fallback for an unknown host, never a way to
+        // bypass a changed key in the user's existing configuration.
+        if let Err(err) = output(ssh_command(host, "true", None)?, None, 30) {
+            let message = err.to_string();
+            if message.contains("REMOTE HOST IDENTIFICATION HAS CHANGED") {
+                return Err("This host's saved SSH key changed. Verify the change and correct its OpenSSH known-host entry before retrying.".into());
+            }
+            if message.contains("Host key verification failed") {
+                return ssh_command(host, script, Some(&path));
+            }
+        }
+    }
+    ssh_command(host, script, None)
 }
 
 const PROBE: &str = r#"set -eu
@@ -586,13 +602,16 @@ mod tests {
     #[ignore = "Run through tests/ssh-provision.sh in an isolated Linux namespace"]
     fn provisions_relay_over_real_ssh() {
         let host = std::env::var("FORWARD_IT_TEST_HOST").unwrap();
-        let user_known = dirs::home_dir().unwrap().join(".ssh/known_hosts");
+        let user_known = dirs::home_dir().unwrap().join(".ssh/known hosts");
         fs::write(&user_known, "").unwrap();
         assert!(check(&host).is_err(), "An untrusted host must fail closed");
         let keys = scan(&host).unwrap();
         assert!(keys.fingerprints.contains("SHA256:"));
+        let reviewed_keys = keys.lines.clone();
         trust(keys).unwrap();
-        let checked = check(&host).unwrap();
+        check(&host).unwrap(); // The app pin verifies a previously unknown host.
+        fs::write(&user_known, reviewed_keys).unwrap();
+        let checked = check(&host).unwrap(); // OpenSSH's quoted path also stays valid.
         assert!(!checked.existing);
         let pairing = install(Setup {
             check: checked,
