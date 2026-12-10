@@ -270,6 +270,9 @@ func validateRules(rules []forward, ports portRange) error {
 func (a *agent) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/status", a.status)
+	mux.HandleFunc("POST /api/applications", a.saveApplication)
+	mux.HandleFunc("PATCH /api/applications/{id}", a.enableApplication)
+	mux.HandleFunc("DELETE /api/applications/{id}", a.removeApplication)
 	mux.HandleFunc("POST /api/forwards", a.add)
 	mux.HandleFunc("PUT /api/forwards/{name}", a.edit)
 	mux.HandleFunc("PATCH /api/forwards/{name}", a.setEnabled)
@@ -335,7 +338,7 @@ func readForwardRequest(w http.ResponseWriter, r *http.Request, target any) bool
 		respondError(w, http.StatusUnsupportedMediaType, errors.New("expected application/json"))
 		return false
 	}
-	if err := decodeJSON(http.MaxBytesReader(w, r.Body, 2048), target); err != nil {
+	if err := decodeJSON(http.MaxBytesReader(w, r.Body, 64<<10), target); err != nil {
 		respondError(w, http.StatusBadRequest, err)
 		return false
 	}

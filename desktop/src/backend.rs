@@ -32,6 +32,8 @@ pub struct Ports {
 
 #[derive(Clone, Deserialize)]
 pub struct Rule {
+    #[serde(default)]
+    pub annotations: std::collections::BTreeMap<String, String>,
     pub name: String,
     #[serde(rename = "type")]
     pub protocol: String,
@@ -48,6 +50,10 @@ pub struct Rule {
 }
 
 pub fn daemon_path() -> Result<PathBuf> {
+    #[cfg(test)]
+    if let Some(path) = std::env::var_os("FORWARD_IT_TEST_DAEMON") {
+        return Ok(path.into());
+    }
     let binary = if cfg!(windows) {
         "forwarditd.exe"
     } else {
@@ -165,4 +171,31 @@ pub fn relay_export(dir: &Path, host: &str, ip: &str, port: &str, range: &str) -
         None,
     )?;
     Ok(())
+}
+
+/// Validate saved forwards against the replacement pairing before changing a remote relay.
+pub fn check_pairing(dir: &Path, pairing: &Path) -> Result<()> {
+    if !dir.join("agent.json").exists() {
+        return Ok(());
+    }
+    let temporary = tempfile::tempdir()?;
+    for name in ["agent.json", "forwards.json"] {
+        std::fs::copy(dir.join(name), temporary.path().join(name))?;
+    }
+    pair(temporary.path(), pairing)
+}
+
+impl Rule {
+    pub fn application_id(&self) -> &str {
+        self.annotations
+            .get("forward-it/application-id")
+            .map(String::as_str)
+            .unwrap_or(&self.name)
+    }
+    pub fn application_name(&self) -> &str {
+        self.annotations
+            .get("forward-it/application-name")
+            .map(String::as_str)
+            .unwrap_or(&self.name)
+    }
 }

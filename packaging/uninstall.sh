@@ -19,6 +19,7 @@ rm -f "$launcher"
 for file in forward-it forwarditd frpc README.md LICENSE-frp uninstall.sh; do
   rm -f "$install_root/$file"
 done
+rm -rf "$install_root/relay-payload"
 rmdir "$install_root"
 if command -v update-desktop-database >/dev/null; then
   update-desktop-database "$data_root/applications"

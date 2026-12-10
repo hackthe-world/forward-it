@@ -7,13 +7,23 @@ Forward It exposes a TCP or UDP service through a VPS you control. Your machine 
 Get the package for your system from the [latest release](https://github.com/hackthe-world/forward-it/releases/latest). Linux builds support x86_64 and ARM64 and require glibc 2.39+, a graphical session, and a systemd user manager. Install a .deb on compatible distributions, or extract the archive and run `bash install.sh` for a user installation on other distributions. The bundled `uninstall.sh` removes that user installation while preserving relay settings and forwards. The Windows installer targets x64.
 
 1. Open **Forward It** from the application menu. It works locally without an account.
-2. To provision a relay, open **Relay setup**, enter the VPS's public hostname and allowed ports, and export the relay files.
+2. Open **Relay setup** and choose **Discover SSH hosts**, or enter `user@hostname`. Check the connection, set the public hostname and ports, review the changes, and select **Install relay and connect this desktop**. Setup installs the relay over SSH and pairs this desktop automatically. Manual file export remains available.
 3. On the machine running the local service, open **Overview** and import the relay's `pairing.json`. The app starts the background service. Windows prompts for administrator approval when registering it.
-4. Add a TCP or UDP forward or start from a service preset, then copy its public address. A **Listening** forward has registered with the relay. The target service must be listening on the configured local address.
+4. Open **Applications**, add an application, then add each required port mapping. Each mapping supports TCP, UDP, or both, with an IPv4 or IPv6 local target. The Valheim preset adds UDP ports 2456–2458 together. Copy the public address for each mapping. A **Listening** forward has registered with the relay. The target service must be listening on the configured local address.
 
-In **Port forwards**, edit an existing rule, pause it to stop accepting public traffic, or resume it later. **Overview** shows service uptime, tunnel-engine readiness, and which ports the relay allows. Management runs locally in the desktop app. The [setup guide](https://forward-it.hackthe.world/#setup) fills in every command for your relay hostname, ports and service.
+In **Applications**, edit all mappings together, pause or resume the entire application, or remove it. Group changes are validated and saved atomically, so an invalid or conflicting port leaves the previous application untouched. Older single-port forwards appear as individual applications and can be expanded. **Overview** shows service uptime, tunnel-engine readiness, and which ports the relay allows. Management runs locally in the desktop app. The [setup guide](https://forward-it.hackthe.world/#setup) fills in every command for your relay hostname, ports and service.
 
 On Linux the background service is enabled for the user's systemd session. On Windows it starts at boot under the Windows Service Control Manager. Closing the desktop app leaves forwards running. The operating-system account that owns the private state directory controls its saved configuration.
+
+## Automatic relay setup over SSH
+
+The native Windows and Linux apps read explicit aliases from OpenSSH configuration and `Include` files. Discovery does not scan the network or connect to every host. Select a host or enter `user@hostname` to check its architecture, systemd, and installation access. OpenSSH uses your configured keys, agent, identity files, ports, and jump hosts. Install OpenSSH Client first if it is missing. Password entry is not supported by this version; use key or agent authentication and root or passwordless sudo.
+
+Host-key verification stays enabled. For a new directly reachable host, the app can show an Ed25519 SHA256 fingerprint. Compare it with a trusted provider console before approving it. A changed known key is rejected and must be investigated in OpenSSH. Hosts behind a jump server may need their first host-key verification through OpenSSH.
+
+Every desktop package includes Linux x86_64 and ARM64 relay payloads. Setup uploads the matching binaries and three private server configuration files through SSH, invokes the bundled `install-relay.sh`, and removes the remote staging directory. No GitHub download or account token is needed on the server. The pairing file remains on the desktop. A private recovery export is retained under the Forward It state directory if remote setup or local pairing needs retrying.
+
+The review shows an existing relay and requires separate approval before replacing its certificate, token, and configuration. Other machines then need re-pairing. Automatic setup leaves VPS and provider firewalls under the operator's control. It does not reboot the server or change SSH configuration.
 
 ## Linux relay
 
@@ -21,19 +31,19 @@ Extract the Linux archive on the VPS and run `sudo bash install-relay.sh --host 
 
 If you exported relay settings from the desktop, transfer the export folder and run `sudo bash install-relay.sh --config /path/to/forward-it-relay` instead. On a configuration update, the installer stages files and restores the previous relay configuration if startup fails.
 
-Configure the hostname's DNS A and AAAA records and permit the agent tunnel port plus the public forwarding ports at the VPS firewall. Enable the relay with `systemctl enable --now forward-it-relay`. If you run a service with its own authentication, continue to use it on the public endpoint.
+The relay requires working IPv4 and IPv6 sockets. The tunnel and public TCP/UDP listeners always bind to `::`; IPv4-only configurations are rejected. Installation and startup probe both families and stop if either fails. Configure the hostname's DNS A and AAAA records and permit the agent tunnel port plus the public forwarding ports at the VPS firewall. Enable the relay with `systemctl enable --now forward-it-relay`. If you run a service with its own authentication, continue to use it on the public endpoint.
 
 ## Build
 
 The GitHub Actions workflow builds the native packages. On Linux, use Go 1.27.5+, Rust 1.95+, curl and archive tools, then run `scripts/package.sh`. On Windows use Go, Rust, PowerShell 7, and NSIS, then run `scripts/package-windows.ps1`.
 
-To publish a release, set the version in `desktop/Cargo.toml` and `scripts/package.sh`, then push a matching tag such as `v0.4.0`. The workflow builds every package, runs the Windows service test and attaches the files and `SHA256SUMS` to a GitHub Release.
+To publish a release, set the version in `desktop/Cargo.toml` and `scripts/package.sh`, then push a matching tag such as `v0.4.1`. The workflow builds every package, runs the Windows service test and attaches the files and `SHA256SUMS` to a GitHub Release.
 
 The desktop controls the agent through a loopback-only HTTPS API with a pinned certificate and a fresh 256-bit control token on each service start. Both live in the private agent state directory. Requests with browser origins, incorrect Host headers or missing credentials are rejected. Previous account-linked configurations migrate on service startup, preserving the relay and all forwarding rules while dropping retired account fields.
 
 The tunnel binaries are built from checksum-pinned frp v0.72.0 source with `packaging/frp-pq.patch`. Both ends require TLS 1.3 and X25519MLKEM768 hybrid key exchange. Classical-only peers fail the handshake. Go 1.27.5 is pinned for tunnel builds. New relay exports use ML-DSA-65 certificates for post-quantum authentication. Existing Ed25519 relay certificates remain usable with enforced hybrid key exchange. Export and deploy a new relay configuration, then re-pair the agents, to replace an existing certificate.
 
-Upgrade both the VPS package and the desktop to 0.4.0. The app exports relay configuration, certificate, private key and pairing data locally. The operator transfers the relay files to the VPS, installs the systemd service, and opens the VPS firewall as described at https://forward-it.hackthe.world/setup/. Run the bundled `install-relay.sh` on the VPS to install the server.
+Upgrade both the relay and the desktop to 0.4.1. Use the app’s SSH setup or run the bundled `install-relay.sh` on the VPS. The app creates the certificate, token, configuration and private pairing data locally, and can install the server and pair this machine in one guided flow. Configure the VPS and provider firewalls as described at https://forward-it.hackthe.world/setup/.
 
 ## Website
 

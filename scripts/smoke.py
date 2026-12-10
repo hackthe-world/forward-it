@@ -159,12 +159,57 @@ def main(package):
             shutdown(relay_process)
             relay_process = start("relay", relay)
             verify_traffic()
+            # One application can own several TCP/UDP mappings, including IPv6 targets.
+            class TCPv6(socketserver.ThreadingTCPServer):
+                address_family = socket.AF_INET6
+            class UDPv6(socketserver.UDPServer):
+                address_family = socket.AF_INET6
+            target_tcp6 = stack.enter_context(TCPv6(("::1", 0), TCPEcho))
+            target_udp6 = stack.enter_context(UDPv6(("::1", 0), UDPEcho))
+            for server in (target_tcp6, target_udp6):
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+                stack.callback(server.shutdown)
+            # Allow another public port and require an IPv6 tunnel connection after re-pairing.
+            shutdown(client)
+            shutdown(relay_process)
+            public6 = free_port()
+            while public6 in (public, tunnel):
+                public6 = free_port()
+            relay6 = root / "relay6"
+            subprocess.run([daemon, "relay", "init", "--dir", str(relay6), "--host", "::1",
+                            "--tunnel-port", str(tunnel), "--ports", f"{min(public,public6)}-{max(public,public6)}"], check=True)
+            subprocess.run([daemon, "agent", "init", "--dir", str(agent), "--pairing", str(relay6 / "pairing.json")], check=True)
+            relay_process = start("relay", relay6)
+            client = start("agent", agent)
+            verify_traffic()
+            app = {"name":"Mixed-stack game", "ports":[
+                {"type":proto,"localIP":"::1","localPort":server.server_address[1],"remotePort":public6}
+                for proto, server in (("tcp",target_tcp6),("udp",target_udp6))
+            ]}
+            def desktop(method, payload):
+                result = subprocess.run([daemon,"desktop","request","--dir",str(agent),"--method",method],
+                                        input=json.dumps(payload),text=True,capture_output=True,check=True)
+                return json.loads(result.stdout)
+            desktop("save-application", {"application":app})
+            for address in ("127.0.0.1","::1"):
+                for proto in ("tcp","udp"):
+                    wait_for(lambda: echo(address,public6,proto), f"application {proto} at {address} to IPv6 target")
+            grouped = [rule for rule in desktop("status",{})["rules"] if rule.get("annotations",{}).get("forward-it/application-name")==app["name"]]
+            assert len(grouped)==2
+            app_id = grouped[0]["annotations"]["forward-it/application-id"]
+            desktop("enable-application", {"name":app_id,"enabled":False})
+            assert all(rule["enabled"] is False for rule in desktop("status",{})["rules"] if rule.get("annotations",{}).get("forward-it/application-id")==app_id)
+            desktop("enable-application", {"name":app_id,"enabled":True})
+            for proto in ("tcp","udp"):
+                wait_for(lambda: echo("::1",public6,proto), f"resumed application {proto}")
+            desktop("remove-application", {"name":app_id})
+            assert all(rule.get("annotations",{}).get("forward-it/application-id")!=app_id for rule in desktop("status",{})["rules"])
         except Exception:
             for log in logs:
                 log.seek(0)
                 print(log.read(), file=sys.stderr)
             raise
-    print("PASS: dual-stack TCP/UDP, restarts, legacy forwards, persisted pause/resume, and local authentication, migration, and token rotation")
+    print("PASS: IPv4/IPv6 TCP/UDP listeners, IPv6 tunnel and targets, multi-port applications, restarts, legacy forwards, pause/resume, local authentication, migration and token rotation")
 
 
 if __name__ == "__main__":

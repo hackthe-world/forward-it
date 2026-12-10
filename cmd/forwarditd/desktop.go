@@ -17,9 +17,10 @@ import (
 
 func desktopRequest(ctx context.Context, dir, action string, input io.Reader, output io.Writer) error {
 	var data struct {
-		Rule    forward `json:"rule"`
-		Name    string  `json:"name"`
-		Enabled *bool   `json:"enabled"`
+		Application applicationRequest `json:"application"`
+		Rule        forward            `json:"rule"`
+		Name        string             `json:"name"`
+		Enabled     *bool              `json:"enabled"`
 	}
 	if err := decodeJSON(io.LimitReader(input, 64<<10), &data); err != nil {
 		return err
@@ -47,6 +48,27 @@ func desktopRequest(ctx context.Context, dir, action string, input io.Reader, ou
 	var body io.Reader
 	switch action {
 	case "status":
+	case "save-application", "enable-application", "remove-application":
+		method, route = http.MethodPost, "/api/applications"
+		var payload any = data.Application
+		if action != "save-application" {
+			if !ruleName.MatchString(data.Name) {
+				return errors.New("invalid application id")
+			}
+			route += "/" + data.Name
+			method = http.MethodPatch
+			payload = map[string]*bool{"enabled": data.Enabled}
+			if action == "remove-application" {
+				method, payload = http.MethodDelete, nil
+			}
+		}
+		if payload != nil {
+			encoded, err := json.Marshal(payload)
+			if err != nil {
+				return err
+			}
+			body = bytes.NewReader(encoded)
+		}
 	case "add", "edit", "enable", "remove":
 		method, route = http.MethodPost, "/api/forwards"
 		if action != "add" {

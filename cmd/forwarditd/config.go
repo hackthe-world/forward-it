@@ -57,12 +57,13 @@ type agentSettings struct {
 }
 
 type forward struct {
-	Name       string `json:"name"`
-	Type       string `json:"type"`
-	LocalIP    string `json:"localIP"`
-	LocalPort  int    `json:"localPort"`
-	RemotePort int    `json:"remotePort"`
-	Enabled    *bool  `json:"enabled,omitempty"`
+	Annotations map[string]string `json:"annotations,omitempty"`
+	Name        string            `json:"name"`
+	Type        string            `json:"type"`
+	LocalIP     string            `json:"localIP"`
+	LocalPort   int               `json:"localPort"`
+	RemotePort  int               `json:"remotePort"`
+	Enabled     *bool             `json:"enabled,omitempty"`
 }
 
 func (r forward) enabled() bool { return r.Enabled == nil || *r.Enabled }

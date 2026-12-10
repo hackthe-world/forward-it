@@ -135,7 +135,7 @@ func TestRelayCertificateUsesMLDSA65(t *testing.T) {
 func TestPairingUpdatePreservesForwards(t *testing.T) {
 	root := t.TempDir()
 	relay, agentDir := filepath.Join(root, "relay"), filepath.Join(root, "agent")
-	if err := initRelay(relay, "127.0.0.1", "127.0.0.1", 7000, "20000-20100"); err != nil {
+	if err := initRelay(relay, "127.0.0.1", "::", 7000, "20000-20100"); err != nil {
 		t.Fatal(err)
 	}
 	file := filepath.Join(relay, pairingFile)

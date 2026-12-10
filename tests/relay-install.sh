@@ -4,6 +4,9 @@ payload="$(realpath "${1:?Pass the extracted Linux archive directory}")"
 fixture="$(mktemp -d)"
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture"/{bin,opt,varlib,units}
+# The user namespace must not traverse runner-owned private parent directories.
+cp -a "$payload" "$fixture/payload"
+payload="$fixture/payload"
 cat /etc/passwd > "$fixture/passwd"
 cat /etc/group > "$fixture/group"
 if ! grep -q '^forward-it:' "$fixture/passwd"; then

@@ -18,4 +18,10 @@ go test -tags forwardit_frp_test ./pkg/transport
 mkdir -p "$output"
 go build -trimpath -tags noweb -ldflags '-s -w' -o "$output/frpc" ./cmd/frpc
 go build -trimpath -tags noweb -ldflags '-s -w' -o "$output/frps" ./cmd/frps
+# Ship both server CPU payloads with every desktop package.
+for arch in amd64 arm64; do
+  mkdir -p "$output/relay-payload/$arch"
+  GOOS=linux GOARCH="$arch" go build -trimpath -tags noweb -ldflags '-s -w' \
+    -o "$output/relay-payload/$arch/frps" ./cmd/frps
+done
 cp LICENSE "$output/LICENSE-frp"

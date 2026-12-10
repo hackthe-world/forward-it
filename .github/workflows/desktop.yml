@@ -33,9 +33,17 @@ jobs:
         with:
           go-version-file: go.mod
       - run: rustup update stable
-      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libgl-dev libegl-dev
+      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libgl-dev libegl-dev openssh-server
       - run: go test ./...
       - run: scripts/package.sh
+      - name: Test native SSH setup
+        run: |
+          target="$(rustc -vV | sed -n 's/^host: //p')"
+          cargo test --locked --release --manifest-path desktop/Cargo.toml --target "$target"
+          test_binary="$(find desktop/target/"$target"/release/deps -maxdepth 1 -type f -name 'forward_it-*' -executable | head -1)"
+          mkdir -p "$RUNNER_TEMP/forward-ssh"
+          tar -xzf "dist/forward-it-linux-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP/forward-ssh"
+          sudo bash tests/ssh-provision.sh "$RUNNER_TEMP/forward-ssh/forward-it-linux-${{ matrix.arch }}" "$test_binary"
       - name: Verify packaged forwarding and local authentication
         run: |
           mkdir -p "$RUNNER_TEMP/forward-smoke"
@@ -63,6 +71,7 @@ jobs:
             choco install nsis -y --no-progress
           }
           ./scripts/package-windows.ps1
+      - run: cargo test --locked --release --manifest-path desktop/Cargo.toml
       - run: ./tests/windows-service.ps1 -Installer dist/Forward-It-Windows-x64.exe
       - uses: actions/upload-artifact@v4
         with:
