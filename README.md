@@ -6,14 +6,14 @@ Forward It exposes a TCP or UDP service through a VPS you control. Your machine 
 
 Get the package for your system from the [latest release](https://github.com/hackthe-world/forward-it/releases/latest). Linux builds support x86_64 and ARM64 and require a graphical session with a systemd user manager. The Windows installer targets x64.
 
-1. Open **Forward It** from the application menu and select **Sign in with Clerk**. The app opens the system browser to complete sign-in.
+1. Open **Forward It** from the application menu. It works locally without an account.
 2. To provision a relay, open **Relay setup**, enter the VPS's public hostname and allowed ports, and export the relay files.
-3. On the machine running the local service, open **Forwards**, import the relay's `pairing.json`, and start the background service. Windows prompts for administrator approval when registering the service.
+3. On the machine running the local service, open **Overview** and import the relay's `pairing.json`. The app starts the background service. Windows prompts for administrator approval when registering it.
 4. Add a TCP or UDP forward or start from a service preset, then copy its public address. A **Listening** forward has registered with the relay. The target service must be listening on the configured local address.
 
 In **Port forwards**, edit an existing rule, pause it to stop accepting public traffic, or resume it later. **Overview** shows service uptime, tunnel-engine readiness, and which ports the relay allows. Management runs locally in the desktop app. The [setup guide](https://forward-it.hackthe.world/#setup) fills in every command for your relay hostname, ports and service.
 
-On Linux the background service is enabled for the user's systemd session. On Windows it starts at boot under the Windows Service Control Manager. Closing the desktop app leaves forwards running. The first Clerk account to pair the agent controls its saved configuration.
+On Linux the background service is enabled for the user's systemd session. On Windows it starts at boot under the Windows Service Control Manager. Closing the desktop app leaves forwards running. The operating-system account that owns the private state directory controls its saved configuration.
 
 ## Linux relay
 
@@ -23,11 +23,15 @@ Configure the hostname's DNS A and AAAA records and permit the agent tunnel port
 
 ## Build
 
-The GitHub Actions workflow builds the native packages. On Linux, use Go 1.26+, Rust 1.95+, curl and archive tools, then run `scripts/package.sh`. On Windows use Go, Rust, PowerShell 7, and NSIS, then run `scripts/package-windows.ps1`.
+The GitHub Actions workflow builds the native packages. On Linux, use Go 1.27.5+, Rust 1.95+, curl and archive tools, then run `scripts/package.sh`. On Windows use Go, Rust, PowerShell 7, and NSIS, then run `scripts/package-windows.ps1`.
 
-To publish a release, set the version in `desktop/Cargo.toml` and `scripts/package.sh`, then push a matching tag such as `v0.3.1`. The workflow builds every package, runs the Windows service test and attaches the files and `SHA256SUMS` to a GitHub Release.
+To publish a release, set the version in `desktop/Cargo.toml` and `scripts/package.sh`, then push a matching tag such as `v0.4.0`. The workflow builds every package, runs the Windows service test and attaches the files and `SHA256SUMS` to a GitHub Release.
 
-The desktop uses a public Clerk OAuth application with only the `openid` scope. Its exact browser callback is `http://127.0.0.1:48734/callback`. The shipped default is the Forward It development instance. A self-hosted operator can enter another public OAuth Client ID and Discovery URL before pairing. Enable PKCE and register that callback in Clerk. The desktop verifies the ID token before pairing and the Go service verifies the enrolled Clerk subject for every management request.
+The desktop controls the agent through a loopback-only HTTPS API with a pinned certificate and a fresh 256-bit control token on each service start. Both live in the private agent state directory. Requests with browser origins, incorrect Host headers or missing credentials are rejected. Previous account-linked configurations migrate on service startup, preserving the relay and all forwarding rules while dropping retired account fields.
+
+The tunnel binaries are built from checksum-pinned frp v0.72.0 source with `packaging/frp-pq.patch`. Both ends require TLS 1.3 and X25519MLKEM768 hybrid key exchange. Classical-only peers fail the handshake. Go 1.27.5 is pinned for tunnel builds. New relay exports use ML-DSA-65 certificates for post-quantum authentication. Existing Ed25519 relay certificates remain usable with enforced hybrid key exchange. Export and deploy a new relay configuration, then re-pair the agents, to replace an existing certificate.
+
+Upgrade both the VPS package and the desktop to 0.4.0. The app exports relay configuration, certificate, private key and pairing data locally. The operator transfers the relay files to the VPS, installs the systemd service, and opens the VPS firewall as described at https://forward-it.hackthe.world/setup/. The desktop does not connect to the VPS over SSH or install it remotely.
 
 ## Website
 

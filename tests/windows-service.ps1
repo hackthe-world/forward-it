@@ -30,14 +30,23 @@ try {
         $controlPath = Join-Path $agent 'control.json'
         $inputPath = Join-Path $env:RUNNER_TEMP 'forward-it-control-request.json'
         $errorPath = Join-Path $env:RUNNER_TEMP 'forward-it-control-error.log'
-        '{"idToken":""}' | Set-Content $inputPath -Encoding utf8NoBOM
+        $outputPath = Join-Path $env:RUNNER_TEMP 'forward-it-control-output.json'
+        '{}' | Set-Content $inputPath -Encoding utf8NoBOM
         for ($attempt = 0; $attempt -lt 30; $attempt++) {
             if (Test-Path $controlPath) {
                 $control = Get-Content $controlPath -Raw | ConvertFrom-Json
                 $args = "desktop request --dir `"$agent`" --method status"
                 $process = Start-Process -FilePath $daemon -ArgumentList $args -Wait -PassThru `
-                    -RedirectStandardInput $inputPath -RedirectStandardError $errorPath
-                if ($process.ExitCode -eq 1 -and (Get-Content $errorPath -Raw) -match 'Sign in with Clerk to manage this agent') {
+                    -RedirectStandardInput $inputPath -RedirectStandardError $errorPath -RedirectStandardOutput $outputPath
+                if ($process.ExitCode -eq 0) {
+                    $status = Get-Content $outputPath -Raw | ConvertFrom-Json
+                    if ($status.relay -ne '127.0.0.1:47223') { throw 'Incorrect relay status.' }
+                    try {
+                        Invoke-WebRequest -Uri "https://$($control.address)/api/status" -SkipCertificateCheck | Out-Null
+                        throw 'The local service accepted a request without its control token.'
+                    } catch [Microsoft.PowerShell.Commands.HttpResponseException] {
+                        if ([int]$_.Exception.Response.StatusCode -ne 401) { throw }
+                    }
                     return $control
                 }
             }
@@ -54,7 +63,7 @@ try {
     Restart-Service ForwardItAgent
     $second = Read-Control
     if ($first.token -eq $second.token) { throw 'The control credentials did not rotate on service restart.' }
-    Write-Output 'PASS: Windows install, automatic LocalService startup, Clerk management gate, and service restart.'
+    Write-Output 'PASS: Windows install, automatic LocalService startup, local management authentication, and service restart.'
 } catch {
     $log = Join-Path $agent 'service.log'
     if (Test-Path $log) { Get-Content $log }

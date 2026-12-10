@@ -65,38 +65,7 @@ func run(ctx context.Context, args []string) error {
 		}
 	case "agent init":
 		pairFile := flags.String("pairing", "", "private relay pairing file")
-		action = func(dir string) error {
-			owner, err := verifiedOwner(ctx, os.Stdin)
-			if err != nil {
-				return err
-			}
-			return initAgent(dir, *pairFile, owner)
-		}
-	case "agent enroll":
-		action = func(dir string) error {
-			owner, err := verifiedOwner(ctx, os.Stdin)
-			if err != nil {
-				return err
-			}
-			return withStateLock(dir, func() error {
-				path := filepath.Join(dir, agentFile)
-				var settings agentSettings
-				if err := readJSON(path, &settings); err != nil {
-					return err
-				}
-				if settings.Clerk != nil {
-					return errors.New("this agent already has a Clerk owner")
-				}
-				settings.Clerk = owner
-				settings.LegacyPort = 0
-				settings.LegacyPassword = ""
-				return writeJSON(path, settings)
-			})
-		}
-	case "desktop login":
-		discovery := flags.String("discovery", "", "Clerk discovery URL")
-		client := flags.String("client-id", "", "Clerk OAuth client ID")
-		action = func(_ string) error { return loginClerk(ctx, clerkConfig{*discovery, *client}, os.Stdout) }
+		action = func(dir string) error { return initAgent(dir, *pairFile) }
 	case "desktop request":
 		method := flags.String("method", "", "desktop request")
 		action = func(dir string) error { return desktopRequest(ctx, dir, *method, os.Stdin, os.Stdout) }
@@ -139,7 +108,7 @@ func initRelay(dir, host, bind string, port int, ports string) error {
 	if err := p.validateEndpoint(); err != nil {
 		return err
 	}
-	cert, key, err := newCertificate(p.Host)
+	cert, key, err := newRelayCertificate(p.Host)
 	if err != nil {
 		return err
 	}
@@ -181,15 +150,29 @@ func initRelay(dir, host, bind string, port int, ports string) error {
 	return err
 }
 
-func initAgent(dir, file string, owner *clerkOwner) error {
+func initAgent(dir, file string) error {
 	if file == "" {
 		return errors.New("agent init requires -pairing")
 	}
-	settings := agentSettings{Clerk: owner}
+	var settings agentSettings
 	if err := readJSON(file, &settings.Relay); err != nil {
 		return err
 	}
 	if err := settings.validate(); err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(dir, agentFile)); err == nil {
+		return withStateLock(dir, func() error {
+			var rules forwardConfig
+			if err := readJSON(filepath.Join(dir, forwardsFile), &rules); err != nil {
+				return err
+			}
+			if err := validateRules(rules.Proxies, settings.Relay.Ports); err != nil {
+				return fmt.Errorf("existing forwards do not fit this relay: %w", err)
+			}
+			return writeJSON(filepath.Join(dir, agentFile), settings)
+		})
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	err := initDirectory(dir, func() error {

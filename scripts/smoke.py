@@ -92,7 +92,7 @@ def main(package):
         # Load state from the pre-desktop version to check that existing forwards still run.
         agent.mkdir(mode=0o700)
         pairing = json.loads((relay / "pairing.json").read_text())
-        (agent / "agent.json").write_text(json.dumps({"relay": pairing, "uiPort": 7440, "password": "legacy"}))
+        (agent / "agent.json").write_text(json.dumps({"relay": pairing, "uiPort": 7440, "password": "legacy", "clerk": {"discoveryUrl":"https://retired.invalid", "clientId":"retired", "subject":"retired"}}))
         (agent / "relay.pem").write_text(pairing["certificate"])
         rules = [
             {"name": proto, "type": proto, "localIP": "127.0.0.1",
@@ -123,17 +123,24 @@ def main(package):
             tls = ssl.create_default_context(cadata=control["certificate"])
             request = urllib.request.Request(
                 f"https://{control['address']}/api/status",
-                headers={"X-Forward-It-Token": control["token"]},
+                headers={},
             )
             try:
                 urllib.request.urlopen(request, context=tls, timeout=5).close()
             except urllib.error.HTTPError as error:
                 assert error.code == 401
             else:
-                raise AssertionError("Management accepted a request without Clerk sign-in")
+                raise AssertionError("Management accepted a request without its local control token")
+            request.add_header("X-Forward-It-Token", control["token"])
+            with urllib.request.urlopen(request, context=tls, timeout=5) as response:
+                assert json.load(response)["relay"]
+            migrated = json.loads((agent / "agent.json").read_text())
+            assert "clerk" not in migrated and "password" not in migrated and "uiPort" not in migrated
+            previous_token = control["token"]
             shutdown(client)
             client = start("agent", agent)
             verify_traffic()
+            assert json.loads((agent / "control.json").read_text())["token"] != previous_token
             shutdown(client)
             rules[0]["enabled"] = False
             (agent / "forwards.json").write_text(json.dumps({"proxies": rules}))
@@ -157,7 +164,7 @@ def main(package):
                 log.seek(0)
                 print(log.read(), file=sys.stderr)
             raise
-    print("PASS: dual-stack TCP/UDP, restarts, legacy forwards, persisted pause/resume, and Clerk management gate")
+    print("PASS: dual-stack TCP/UDP, restarts, legacy forwards, persisted pause/resume, and local authentication, migration, and token rotation")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 [package]
 name = "forward-it"
-version = "0.3.1"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Desktop app for Forward It"
@@ -8,7 +8,6 @@ description = "Desktop app for Forward It"
 [dependencies]
 dirs = "6"
 eframe = { version = "0.33.3", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
-open = "5"
 rfd = "0.15"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

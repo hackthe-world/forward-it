@@ -1,6 +1,9 @@
 package main
 
 import (
+	"crypto/mldsa"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -70,5 +73,106 @@ func TestEditAndPauseForwardKeepsConfigurationConsistent(t *testing.T) {
 	request(a.setEnabled, http.MethodPatch, "game2", `{"enabled":true}`, http.StatusOK)
 	if !a.rules[0].enabled() {
 		t.Fatal("resume did not enable the forward")
+	}
+}
+
+func TestLocalManagementAuthentication(t *testing.T) {
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer engine.Close()
+	a := &agent{
+		control:  controlInfo{Address: "127.0.0.1:41234", Token: strings.Repeat("a", 64)},
+		settings: agentSettings{Relay: pairing{Host: "relay.example.com", TunnelPort: 7000, Ports: portRange{20000, 20100}}},
+		client:   engine.Client(), admin: engine.URL, started: time.Now(),
+	}
+	for _, tc := range []struct {
+		name, host, token, origin, method string
+		want                              int
+	}{
+		{"private capability", a.control.Address, a.control.Token, "", http.MethodGet, 200},
+		{"missing capability", a.control.Address, "", "", http.MethodGet, 401},
+		{"wrong capability", a.control.Address, strings.Repeat("b", 64), "", http.MethodGet, 401},
+		{"browser origin", a.control.Address, a.control.Token, "https://malicious.invalid", http.MethodGet, 403},
+		{"DNS rebinding", "attacker.invalid", a.control.Token, "", http.MethodGet, 403},
+		{"write without custom header", a.control.Address, a.control.Token, "", http.MethodPost, 403},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := httptest.NewRequest(tc.method, "/api/status", nil)
+			request.Host = tc.host
+			request.Header.Set("X-Forward-It-Token", tc.token)
+			request.Header.Set("Origin", tc.origin)
+			response := httptest.NewRecorder()
+			a.handler().ServeHTTP(response, request)
+			if response.Code != tc.want {
+				t.Fatalf("status=%d body=%s", response.Code, response.Body)
+			}
+		})
+	}
+}
+
+func TestRelayCertificateUsesMLDSA65(t *testing.T) {
+	certPEM, keyPEM, err := newRelayCertificate("relay.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cert.PrivateKey.(*mldsa.PrivateKey); !ok {
+		t.Fatal("relay private key is not ML-DSA")
+	}
+	if cert.Leaf.SignatureAlgorithm != x509.MLDSA65 {
+		t.Fatalf("certificate signature: %v", cert.Leaf.SignatureAlgorithm)
+	}
+	p := pairing{Host: "relay.example.com", TunnelPort: 7000, Ports: portRange{20000, 20100}, Token: strings.Repeat("a", 64), Certificate: string(certPEM)}
+	if err := p.validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPairingUpdatePreservesForwards(t *testing.T) {
+	root := t.TempDir()
+	relay, agentDir := filepath.Join(root, "relay"), filepath.Join(root, "agent")
+	if err := initRelay(relay, "127.0.0.1", "127.0.0.1", 7000, "20000-20100"); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(relay, pairingFile)
+	if err := initAgent(agentDir, file); err != nil {
+		t.Fatal(err)
+	}
+	disabled := false
+	original := forwardConfig{Proxies: []forward{{Name: "kept", Type: "tcp", LocalIP: "127.0.0.1", LocalPort: 22, RemotePort: 20000, Enabled: &disabled}}}
+	if err := writeJSON(filepath.Join(agentDir, forwardsFile), original); err != nil {
+		t.Fatal(err)
+	}
+	if err := initAgent(agentDir, file); err != nil {
+		t.Fatal(err)
+	}
+	var saved forwardConfig
+	if err := readJSON(filepath.Join(agentDir, forwardsFile), &saved); err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Proxies) != 1 || saved.Proxies[0].enabled() || saved.Proxies[0].Name != "kept" {
+		t.Fatalf("forwards changed: %+v", saved)
+	}
+	var config pairing
+	if err := readJSON(file, &config); err != nil {
+		t.Fatal(err)
+	}
+	config.Ports = portRange{30000, 30100}
+	if err := writeJSON(file, config); err != nil {
+		t.Fatal(err)
+	}
+	if err := initAgent(agentDir, file); err == nil {
+		t.Fatal("incompatible relay range accepted")
+	}
+	var active agentSettings
+	if err := readJSON(filepath.Join(agentDir, agentFile), &active); err != nil {
+		t.Fatal(err)
+	}
+	if active.Relay.Ports.Start != 20000 {
+		t.Fatal("failed update changed relay settings")
 	}
 }

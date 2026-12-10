@@ -1,7 +1,9 @@
 package main
 
 import (
+	"crypto"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -48,10 +50,10 @@ type pairing struct {
 }
 
 type agentSettings struct {
-	Relay          pairing     `json:"relay"`
-	LegacyPort     int         `json:"uiPort,omitempty"`
-	LegacyPassword string      `json:"password,omitempty"`
-	Clerk          *clerkOwner `json:"clerk,omitempty"`
+	Relay          pairing         `json:"relay"`
+	LegacyPort     int             `json:"uiPort,omitempty"`
+	LegacyPassword string          `json:"password,omitempty"`
+	LegacyAccount  json.RawMessage `json:"clerk,omitempty"`
 }
 
 type forward struct {
@@ -202,6 +204,18 @@ func newCertificate(host string) ([]byte, []byte, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	return certificateForKey(host, public, private)
+}
+
+func newRelayCertificate(host string) ([]byte, []byte, error) {
+	private, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		return nil, nil, err
+	}
+	return certificateForKey(host, private.Public(), private)
+}
+
+func certificateForKey(host string, public crypto.PublicKey, private crypto.PrivateKey) ([]byte, []byte, error) {
 	limit := new(big.Int).Lsh(big.NewInt(1), 128)
 	serial, err := rand.Int(rand.Reader, limit)
 	if err != nil {
