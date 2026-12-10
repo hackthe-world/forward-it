@@ -48,6 +48,7 @@
   <div class="wrap">
     <header class="d-pagehead">
       <h1>Set up Forward It</h1>
+      <p><a href="#headless">Setting up a headless home server? Jump to the server client.</a></p>
       <p class="t-lead">Enter your relay&#8217;s address and ports once. Every command on this page updates to match, and your answers stay in this browser.</p>
     </header>
 
@@ -235,7 +236,21 @@ sudo firewall-cmd --reload</code></pre>
           </li>
         </ol>
       </div>
-    
+
+    <section id="headless" class="d-verify" aria-labelledby="headless-title">
+      <h2 id="headless-title">Headless home server client</h2>
+      <p>Put the relay on a public VPS and run this client on your home or private server. People connect to the VPS’s IPv4 or IPv6 address. Your server connects out, so you do not need incoming router ports or to publish the home IP. The VPS operator can still see the connection’s source address.</p>
+      <p>Download <a href="https://github.com/hackthe-world/forward-it/releases/latest/download/Forward-It-Headless-Linux.sh">Forward-It-Headless-Linux.sh</a> and transfer your relay’s private <code>pairing.json</code> to the server. The installer includes both x86_64 and ARM64 binaries and needs Linux with systemd, Bash and standard system tools. It does not need a graphical session or GUI libraries.</p>
+      <div class="d-cmd"><div class="d-cmd-head"><span>On the private/home server</span><button type="button" class="d-copy" data-copy hidden>Copy</button></div>
+<pre><code>sudo bash Forward-It-Headless-Linux.sh --pairing ./pairing.json \
+  --name "Home services" \
+  --tcp 20000=127.0.0.1:8080 \
+  --udp 20001=192.168.1.20:2456 \
+  --both '20002=[::1]:7777'</code></pre></div>
+      <p>Use the public port range allowed by your relay. Repeat <code>--tcp</code>, <code>--udp</code> or <code>--both</code> for every port the application needs. A target can be this server’s IPv4/IPv6 loopback address or another machine on the LAN. Keep the service’s own authentication enabled.</p>
+      <p>The client runs as the dedicated <code>forward-it-agent</code> service and starts at boot. Check connections with <code>journalctl -u forward-it-agent</code>. Public endpoints still need the VPS and provider firewall rules from step 3; the home server needs outbound access to the relay.</p>
+      <p>Run the installer again without port options to update it while preserving pairing and mappings. Supplying port options replaces the client’s saved mappings. Import a complete configuration with <code>--forwards ./forwards.json</code>. Uninstall with <code>sudo bash Forward-It-Headless-Linux.sh --uninstall</code>; private settings are preserved.</p>
+    </section>
   </div>
 </main>
 
