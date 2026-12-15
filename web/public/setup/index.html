@@ -103,7 +103,7 @@
         <ol class="d-steps" role="list">
           <li id="step-install" class="d-step">
             <h3><span class="d-n" aria-hidden="true">1</span>Install the app on the machine running your service</h3>
-            <p>Get the build for your system from <a href="/download/">Downloads</a> and install it. On Windows, approve the administrator prompt so the installer can register the background service.</p>
+            <p>Install the <a href="/download/">build for your system</a>. The Windows installer and Linux archive install for your user without admin rights. The Linux .deb uses the system package manager. Open Forward It from the application menu.</p>
             <p>Check that your service works locally before going further. For <span data-v="svc">Minecraft Java</span>, connect to <code>127.0.0.1:<span data-v="local">25565</span></code> from the same machine. If that fails, the tunnel won't fix it.</p>
           </li>
 
@@ -179,7 +179,7 @@ sudo ss -tlnp | grep ':<span data-v="tunnel">7000</span> '</code></pre>
 
           <li id="step-firewall" class="d-step">
             <h3><span class="d-n" aria-hidden="true">3</span>Open the firewall on the VPS</h3>
-            <p>Allow two ports in: the tunnel port for your machine and the public port for your players.</p>
+            <p>Allow the TCP tunnel port and each public port on both IPv4 and IPv6. Match the application’s protocol for each port. A mapping that uses both TCP and UDP needs a rule for each.</p>
             <dl class="d-fields">
               <div><dt>Tunnel</dt><dd><code><span data-v="tunnel">7000</span>/tcp</code></dd></div>
               <div><dt>Public</dt><dd><code><span data-v="pub">20000</span>/<span data-v="protol">tcp</span></code></dd></div>
@@ -197,13 +197,13 @@ sudo firewall-cmd --permanent --add-port=<span data-v="pub">20000</span>/<span d
 sudo firewall-cmd --reload</code></pre>
               </div>
             </div>
-            <p>Most cloud providers also have a firewall in their web console, separate from the one on the VPS. Add the same two rules there. Planning several forwards? Open the whole range instead: <code>sudo ufw allow <span data-v="rangeufw">20000:20100</span>/<span data-v="protol">tcp</span></code>.</p>
+            <p>If your provider has a separate firewall in its web console, add the same rules there. Planning several forwards? Open the whole range instead: <code>sudo ufw allow <span data-v="rangeufw">20000:20100</span>/<span data-v="protol">tcp</span></code>.</p>
           </li>
 
           <li id="step-pair" class="d-step">
-            <p>Used automatic SSH setup? This desktop is already paired. Import the saved private pairing file on any additional machines.</p>
             <h3><span class="d-n" aria-hidden="true">4</span>Pair this machine with the relay</h3>
-            <p>In Forward It, open <strong>Overview</strong>, select <strong>Import pairing file…</strong> and choose <code>pairing.json</code>. The app registers the background service and starts it.</p>
+            <p>Automatic SSH setup already paired this desktop. Continue to step 5. For a manual install or another machine, use the private pairing file.</p>
+            <p>On Windows or Linux, open <strong>Overview</strong>, select <strong>Import pairing file…</strong> and choose <code>pairing.json</code>. The app starts the background agent and sets it to start again at sign-in.</p>
             <p>Overview should read <samp>Service running · tunnel engine ready</samp> and list the relay's port range. If the service stays stopped, select <strong>Start service</strong>.</p>
           </li>
 

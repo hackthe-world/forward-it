@@ -96,3 +96,16 @@ test("MCP advertises just public documentation and refuses foreign browser origi
   expect(page.result.contents[0].text).toContain("pairing.json");
   expect((await (await rpc("resources/read", { uri: origin + "/private" })).json()).error).toBeDefined();
 });
+
+test("natural-language searches lead to actionable documentation", async () => {
+  for (const [query, expected] of [
+    ["How do I test UDP?", "Test from outside"],
+    ["How do I set up a relay?", "Set up Forward It"],
+    ["Which builds support ARM64?", "ARM64"],
+    ["How do I troubleshoot a forwarding error?", "Relay error"],
+    ["How do I install Windows without admin?", "without admin rights"],
+  ]) {
+    const response = await get(searchPath + "?" + new URLSearchParams({ q: query }));
+    expect((await response.text()).split("\n## ")[1]).toContain(expected);
+  }
+});

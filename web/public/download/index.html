@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Download Forward It 0.4.1 for Windows and Linux</title>
-<meta name="description" content="Download Forward It 0.4.1: the Windows installer, Linux .deb packages and archives for x86_64 and ARM64, with SHA-256 checksums.">
+<title>Download Forward It 0.4.2 for Windows and Linux</title>
+<meta name="description" content="Download Forward It 0.4.2: the Windows installer, Linux .deb packages and archives for x86_64 and ARM64, with SHA-256 checksums.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Download Forward It 0.4.1 for Windows and Linux">
-<meta property="og:description" content="Download Forward It 0.4.1: the Windows installer, Linux .deb packages and archives for x86_64 and ARM64, with SHA-256 checksums.">
+<meta property="og:title" content="Download Forward It 0.4.2 for Windows and Linux">
+<meta property="og:description" content="Download Forward It 0.4.2: the Windows installer, Linux .deb packages and archives for x86_64 and ARM64, with SHA-256 checksums.">
 <meta property="og:image" content="https://forward-it.hackthe.world/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -47,8 +47,8 @@
 <main id="top" class="doc">
   <div class="wrap">
     <header class="d-pagehead">
-      <h1>Download Forward It 0.4.1</h1>
-      <p>Includes guided relay installation over SSH. Both server CPU payloads are bundled in every desktop package.</p>
+      <h1>Download Forward It 0.4.2</h1>
+      <p>Sign in to GitHub with access to the Forward It repository to download these preview builds.</p>
       <p class="t-lead">Free for Windows 10 and 11 and for Linux on x86_64 and ARM64. The Linux archives also hold the relay for your VPS.</p>
     </header>
 
@@ -60,7 +60,7 @@
           <div class="d-dl-row" role="row" id="windows">
             <span role="cell" class="d-dl-os">Windows 10 or 11<small>x64</small></span>
             <span role="cell"><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/Forward-It-Windows-x64.exe"><code>Forward-It-Windows-x64.exe</code></a></span>
-            <span role="cell">Run the installer and approve the administrator prompt. The background service starts at boot.</span>
+            <span role="cell">Run the installer for your Windows account. No admin approval is needed. The agent starts at sign-in.<small>Upgrading from the all-users version? Remove it in Windows Settings first. That one step needs admin approval and keeps your pairing and forwards.</small></span>
           </div>
           <div class="d-dl-row" role="row" id="headless">
             <span role="cell" class="d-dl-os">Headless Linux<small>x86_64 + ARM64 · one installer</small></span>
@@ -69,13 +69,13 @@
           </div>
           <div class="d-dl-row" role="row" id="linux">
             <span role="cell" class="d-dl-os">Linux<small>x86_64</small></span>
-            <span role="cell"><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it_0.4.1_amd64.deb"><code>forward-it_0.4.1_amd64.deb</code></a><small><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it-linux-amd64.tar.gz"><code>forward-it-linux-amd64.tar.gz</code></a></small></span>
-            <span role="cell"><code>sudo apt install ./forward-it_0.4.1_amd64.deb</code><small>The .deb needs glibc 2.39 or later, such as Ubuntu 24.04 or Debian 13. For a user installation on another distribution, extract the archive and run <code>bash install.sh</code> inside its folder.</small></span>
+            <span role="cell"><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it_0.4.2_amd64.deb"><code>forward-it_0.4.2_amd64.deb</code></a><small><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it-linux-amd64.tar.gz"><code>forward-it-linux-amd64.tar.gz</code></a></small></span>
+            <span role="cell"><code>sudo apt install ./forward-it_0.4.2_amd64.deb</code><small>The .deb needs glibc 2.39 or later, such as Ubuntu 24.04 or Debian 13. For a user installation on another distribution, extract the archive and run <code>bash install.sh</code> inside its folder.</small></span>
           </div>
           <div class="d-dl-row" role="row">
             <span role="cell" class="d-dl-os">Linux<small>ARM64</small></span>
-            <span role="cell"><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it_0.4.1_arm64.deb"><code>forward-it_0.4.1_arm64.deb</code></a><small><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it-linux-arm64.tar.gz"><code>forward-it-linux-arm64.tar.gz</code></a></small></span>
-            <span role="cell"><code>sudo apt install ./forward-it_0.4.1_arm64.deb</code><small>For a user installation, extract the archive and run <code>bash install.sh</code>. Both archives require glibc 2.39+, a graphical session, and a systemd user manager.</small></span>
+            <span role="cell"><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it_0.4.2_arm64.deb"><code>forward-it_0.4.2_arm64.deb</code></a><small><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it-linux-arm64.tar.gz"><code>forward-it-linux-arm64.tar.gz</code></a></small></span>
+            <span role="cell"><code>sudo apt install ./forward-it_0.4.2_arm64.deb</code><small>For a user installation, extract the archive and run <code>bash install.sh</code>. Both archives require glibc 2.39+, a graphical session, and a systemd user manager.</small></span>
           </div>
         </div>
         <p class="d-dl-note">The Linux archives include <code>install.sh</code> and <code>uninstall.sh</code> for the desktop, plus <code>install-relay.sh</code> for the VPS. The relay installer uses <code>forwarditd</code>, <code>frps</code> and <code>forward-it-relay.service</code>. Copy the archive matching your VPS’s CPU to the VPS and follow the <a href="/setup/">script installation guide</a>. Not sure which? Run <code>uname -m</code>. <code>x86_64</code> means amd64, <code>aarch64</code> means arm64.</p>
@@ -83,7 +83,7 @@
       
     <section class="d-verify" aria-labelledby="verify-title">
       <h2 id="verify-title">Check a download</h2>
-      <p>Each release lists the SHA-256 of every file. In the folder you downloaded to, run:</p>
+      <p>Download <a href="https://github.com/hackthe-world/forward-it/releases/latest/download/SHA256SUMS">SHA256SUMS</a> from the same release. On Windows, compare the printed hash with the installer’s entry. On Linux, check that your file is marked OK.</p>
       <div class="d-cmd"><div class="d-cmd-head"><span>Linux, after downloading SHA256SUMS too</span></div><pre>sha256sum --ignore-missing -c SHA256SUMS</pre></div>
       <div class="d-cmd"><div class="d-cmd-head"><span>Windows PowerShell</span></div><pre>Get-FileHash .\Forward-It-Windows-x64.exe -Algorithm SHA256</pre></div>
       <p class="d-aside">Next, <a href="/setup/">set up the relay on your VPS</a>.</p>
