@@ -13,7 +13,16 @@ try {
     Copy-Item $Installer (Join-Path $stage 'Forward-It-Windows-x64.exe')
     Copy-Item "$PSScriptRoot/windows-service.ps1" $stage
     $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $secret)
-    $test = Start-Process -FilePath "$PSHOME\pwsh.exe" -Credential $credential -LoadUserProfile `
+    $profilePath = Join-Path "$env:SystemDrive\Users" $name
+    $sessionEnv = @{
+        USERNAME = $name
+        USERPROFILE = $profilePath
+        LOCALAPPDATA = Join-Path $profilePath 'AppData\Local'
+        APPDATA = Join-Path $profilePath 'AppData\Roaming'
+        TEMP = Join-Path $profilePath 'AppData\Local\Temp'
+        TMP = Join-Path $profilePath 'AppData\Local\Temp'
+    }
+    $test = Start-Process -FilePath "$PSHOME\pwsh.exe" -Credential $credential -LoadUserProfile -Environment $sessionEnv `
         -WorkingDirectory $stage -ArgumentList '-NoProfile -NonInteractive -File windows-service.ps1 -Installer Forward-It-Windows-x64.exe' `
         -RedirectStandardOutput "$env:RUNNER_TEMP\user-test.out" -RedirectStandardError "$env:RUNNER_TEMP\user-test.err" -PassThru
     if (!$test.WaitForExit(150000)) { throw 'Windows standard user test timed out' }

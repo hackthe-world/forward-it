@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use crate::backend::{Result, daemon_path};
+use crate::backend::Result;
+#[cfg(target_os = "linux")]
+use crate::backend::daemon_path;
 
 #[cfg(target_os = "linux")]
 mod os {

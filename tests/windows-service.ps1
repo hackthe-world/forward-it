@@ -2,7 +2,14 @@ param([Parameter(Mandatory)][string]$Installer)
 
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path $Installer).Path
-$env:LOCALAPPDATA = [Environment]::GetFolderPath("LocalApplicationData")
+# Start-Process -Credential inherits the runner's environment even after
+# loading the new profile. Resolve the profile from the actual Windows SID.
+$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$env:USERPROFILE = Get-ItemPropertyValue "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid" ProfileImagePath
+$env:LOCALAPPDATA = Join-Path $env:USERPROFILE 'AppData\Local'
+$env:APPDATA = Join-Path $env:USERPROFILE 'AppData\Roaming'
+$env:USERNAME = Split-Path $env:USERPROFILE -Leaf
+if ($env:USERNAME -notlike 'ForwardTest*') { throw "Unexpected test user profile" }
 $env:TEMP = $env:TMP = $env:RUNNER_TEMP = Join-Path $env:LOCALAPPDATA "Temp"
 New-Item -ItemType Directory -Force $env:TEMP | Out-Null
 function Invoke-InstalledProcess([string]$Path, [string]$Arguments) {
@@ -34,11 +41,8 @@ $relay = Join-Path $env:RUNNER_TEMP 'forward-it-relay-fixture'
 
 try {
     Invoke-InstalledProcess $daemon "relay init --dir `"$relay`" --host 127.0.0.1 --tunnel-port 47223 --ports 47224"
-    New-Item -ItemType Directory -Force $agent | Out-Null
-    $pairing = Get-Content (Join-Path $relay 'pairing.json') -Raw | ConvertFrom-Json -AsHashtable
-    @{ relay = $pairing } | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $agent 'agent.json') -Encoding utf8NoBOM
-    $pairing['certificate'] | Set-Content (Join-Path $agent 'relay.pem') -Encoding utf8NoBOM
-    '{"proxies":[]}' | Set-Content (Join-Path $agent 'forwards.json') -Encoding utf8NoBOM
+    $pairing = Join-Path $relay 'pairing.json'
+    Invoke-InstalledProcess $daemon "agent init --dir `"$agent`" --pairing `"$pairing`""
     Invoke-InstalledProcess $daemon "agent service-install --dir `"$agent`""
 
     function Read-Control {
