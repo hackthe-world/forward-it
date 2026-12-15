@@ -98,6 +98,6 @@ try {
 # NSIS copies the uninstaller to a temp directory before running it.
 for ($attempt = 0; $attempt -lt 60 -and (Test-Path $daemon); $attempt++) { Start-Sleep -Milliseconds 250 }
 if ((Test-Path $daemon) -or (Test-Path (Join-Path $agent 'control.json')) -or
-    (Get-ItemPropertyValue $runKey 'Forward It' -ErrorAction SilentlyContinue)) { throw 'Incomplete uninstall' }
+    ($null -ne (Get-Item $runKey).GetValue('Forward It'))) { throw 'Incomplete uninstall' }
 if (!(Test-Path (Join-Path $agent 'agent.json'))) { throw 'Uninstall removed pairing' }
 Write-Output 'PASS: Windows user install, local authentication, sign-in, update, and uninstall.'
