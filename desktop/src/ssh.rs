@@ -24,6 +24,7 @@ pub struct Check {
     pub host: Host,
     pub arch: String,
     pub existing: bool,
+    pub version: Option<String>,
 }
 
 pub struct HostKeys {
@@ -303,8 +304,15 @@ for tool in bash tar systemctl install getent useradd mktemp; do command -v "$to
 if [ "$(id -u)" = 0 ]; then elevate=''; else sudo -n true || { echo 'Use root or an SSH user with passwordless sudo for automatic setup.' >&2; exit 1; }; elevate='sudo -n'; fi
 $elevate systemctl show-environment >/dev/null
 existing=no
-if $elevate test -e /var/lib/forward-it/relay/frps.json; then existing=yes; fi
-printf 'FORWARD_IT_CHECK %s %s\n' "$arch" "$existing"
+relay_ver=none
+if $elevate test -e /var/lib/forward-it/relay/frps.json; then
+  existing=yes
+  if $elevate test -x /opt/forward-it/forwarditd; then
+    relay_ver=$($elevate /opt/forward-it/forwarditd version 2>/dev/null | head -n1 | tr -cd '0-9A-Za-z._-')
+    [ -n "$relay_ver" ] || relay_ver=legacy
+  fi
+fi
+printf 'FORWARD_IT_CHECK %s %s %s\n' "$arch" "$existing" "$relay_ver"
 "#;
 
 pub fn check(target: &str) -> Result<Check> {
@@ -316,7 +324,7 @@ pub fn check(target: &str) -> Result<Check> {
         .ok_or("The server did not return a valid setup check.")?
         .split_whitespace()
         .collect();
-    if fields.len() != 2
+    if !(fields.len() == 2 || fields.len() == 3)
         || !["amd64", "arm64"].contains(&fields[0])
         || !["yes", "no"].contains(&fields[1])
     {
@@ -332,10 +340,16 @@ pub fn check(target: &str) -> Result<Check> {
             .into());
         }
     }
+    let version = fields
+        .get(2)
+        .copied()
+        .filter(|v| *v != "none" && !v.is_empty())
+        .map(str::to_owned);
     Ok(Check {
         host,
         arch: fields[0].into(),
         existing: fields[1] == "yes",
+        version,
     })
 }
 
@@ -534,6 +548,60 @@ $elevate bash "$work/install-relay.sh" --config "$work/config"
     Ok(config.join("pairing.json"))
 }
 
+/// Upgrade an existing relay's binaries and systemd units in place over SSH without rotating keys.
+pub fn upgrade(previous: Check) -> Result<String> {
+    let current = check(&previous.host.alias)?;
+    if !current.existing {
+        return Err("No existing Forward It relay configuration was found on this server.".into());
+    }
+    if current.arch != previous.arch
+        || current.host.hostname != previous.host.hostname
+        || current.host.user != previous.host.user
+        || current.host.port != previous.host.port
+    {
+        return Err("The SSH destination changed. Check the connection and review it again.".into());
+    }
+    let mut tar = tar::Builder::new(tempfile::tempfile()?);
+    for name in ["frps", "forwarditd"] {
+        archive_file(
+            &mut tar,
+            name,
+            &fs::read(payload(&current.arch)?.join(name))?,
+            0o700,
+        )?;
+    }
+    archive_file(
+        &mut tar,
+        "install-relay.sh",
+        include_bytes!("../../packaging/install-relay.sh"),
+        0o700,
+    )?;
+    archive_file(
+        &mut tar,
+        "forward-it-relay.service",
+        include_bytes!("../../packaging/forward-it-relay.service"),
+        0o600,
+    )?;
+    let mut input = tar.into_inner()?;
+    use std::io::{Seek, SeekFrom};
+    input.seek(SeekFrom::Start(0))?;
+    let script = r#"set -eu
+umask 077
+work=$(mktemp -d /tmp/forward-it.XXXXXXXXXX)
+trap 'rm -rf "$work"' EXIT HUP INT TERM
+tar -xf - -C "$work"
+if [ "$(id -u)" = 0 ]; then elevate=''; else elevate='sudo -n'; fi
+$elevate bash "$work/install-relay.sh" --upgrade
+"#;
+    output(ssh(&current.host, script)?, Some(input), 180)?;
+    Ok(format!(
+        "{}@{} upgraded to v{} (existing keys preserved)",
+        current.host.user,
+        current.host.hostname,
+        env!("CARGO_PKG_VERSION")
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -631,6 +699,13 @@ mod tests {
         );
         let existing = check(&host).unwrap();
         assert!(existing.existing);
+        assert_eq!(existing.version.as_deref(), Some(env!("CARGO_PKG_VERSION")));
+        let before_cfg = fs::read("/var/lib/forward-it/relay/frps.json").unwrap();
+        assert!(upgrade(existing.clone()).unwrap().contains("upgraded to"));
+        assert_eq!(
+            fs::read("/var/lib/forward-it/relay/frps.json").unwrap(),
+            before_cfg
+        );
         assert!(
             install(Setup {
                 check: existing,

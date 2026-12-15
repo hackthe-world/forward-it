@@ -52,17 +52,24 @@ export FORWARD_IT_TEST_FAIL="$fixture/fail"
 bash "$payload/install-relay.sh" --host 127.0.0.1
 /opt/forward-it/forwarditd relay check --dir /var/lib/forward-it/relay
 test -f /etc/systemd/system/forward-it-relay.service
+test -f /etc/systemd/system/forward-it-relay-update.service
+test -f /etc/systemd/system/forward-it-relay-update.timer
 test "$(stat -c %a /var/lib/forward-it/relay/relay.key)" = 600
 test -f "$FORWARD_IT_TEST_ACTIVE"
 previous="$(sha256sum /var/lib/forward-it/relay/frps.json)"
+previous_key="$(sha256sum /var/lib/forward-it/relay/relay.key)"
 touch "$FORWARD_IT_TEST_FAIL"
 if bash "$payload/install-relay.sh" --host 127.0.0.1 --tunnel-port 7001; then
   echo 'Expected a failed service restart' >&2
   exit 1
 fi
 test "$previous" = "$(sha256sum /var/lib/forward-it/relay/frps.json)"
+test "$previous_key" = "$(sha256sum /var/lib/forward-it/relay/relay.key)"
 test -f "$FORWARD_IT_TEST_ACTIVE"
 bash "$payload/install-relay.sh" --config /var/lib/forward-it/relay
 test "$previous" = "$(sha256sum /var/lib/forward-it/relay/frps.json)"
-echo 'PASS: relay script installation, private permissions, existing-config import and rollback'
+bash "$payload/install-relay.sh" --upgrade
+test "$previous" = "$(sha256sum /var/lib/forward-it/relay/frps.json)"
+test "$previous_key" = "$(sha256sum /var/lib/forward-it/relay/relay.key)"
+echo 'PASS: relay script installation, private permissions, existing-config import, in-place upgrade, auto-update timer, and rollback'
 TEST

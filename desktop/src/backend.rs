@@ -5,7 +5,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -16,12 +16,53 @@ pub struct AgentSettings {}
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub version: String,
     pub relay: String,
     pub ports: Ports,
     pub rules: Vec<Rule>,
     pub pending: bool,
     pub engine_ready: bool,
     pub uptime_seconds: u64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateCheck {
+    #[allow(dead_code)]
+    pub component: String,
+    pub install_mode: String,
+    pub current_version: String,
+    pub latest_version: String,
+    pub update_available: bool,
+    pub can_auto_apply: bool,
+    pub asset: String,
+    pub release_url: String,
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub notes: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateDownload {
+    #[serde(flatten)]
+    pub check: UpdateCheck,
+    pub artifact_path: String,
+    pub sha256: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdatePreferences {
+    pub auto_update: bool,
+}
+
+impl Default for UpdatePreferences {
+    fn default() -> Self {
+        Self { auto_update: true }
+    }
 }
 
 #[derive(Clone, Deserialize)]
@@ -183,6 +224,121 @@ pub fn check_pairing(dir: &Path, pairing: &Path) -> Result<()> {
         std::fs::copy(dir.join(name), temporary.path().join(name))?;
     }
     pair(temporary.path(), pairing)
+}
+
+fn update_prefs_path(dir: &Path) -> PathBuf {
+    dir.parent()
+        .unwrap_or(dir)
+        .join("update-settings.json")
+}
+
+pub fn load_update_prefs(dir: &Path) -> UpdatePreferences {
+    let path = update_prefs_path(dir);
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_update_prefs(dir: &Path, prefs: &UpdatePreferences) -> Result<()> {
+    let path = update_prefs_path(dir);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let bytes = serde_json::to_vec_pretty(prefs)?;
+    std::fs::write(path, bytes)?;
+    Ok(())
+}
+
+pub fn check_update(dir: &Path) -> Result<UpdateCheck> {
+    let out = daemon(
+        &[
+            "update".into(),
+            "check".into(),
+            "--component".into(),
+            "desktop".into(),
+            "--dir".into(),
+            dir.as_os_str().into(),
+            "--json".into(),
+        ],
+        None,
+    )?;
+    Ok(serde_json::from_slice(&out)?)
+}
+
+pub fn download_update(dir: &Path) -> Result<UpdateDownload> {
+    let out = daemon(
+        &[
+            "update".into(),
+            "download".into(),
+            "--component".into(),
+            "desktop".into(),
+            "--dir".into(),
+            dir.as_os_str().into(),
+            "--json".into(),
+        ],
+        None,
+    )?;
+    Ok(serde_json::from_slice(&out)?)
+}
+
+pub fn launch_apply_update(dir: &Path, artifact: &Path) -> Result<()> {
+    let pid = std::process::id().to_string();
+    let install_dir = std::env::current_exe()?
+        .parent()
+        .ok_or("Could not locate installation directory.")?
+        .to_path_buf();
+    daemon(
+        &[
+            "update".into(),
+            "launch-apply".into(),
+            "--component".into(),
+            "desktop".into(),
+            "--dir".into(),
+            dir.as_os_str().into(),
+            "--install-dir".into(),
+            install_dir.as_os_str().into(),
+            "--artifact".into(),
+            artifact.as_os_str().into(),
+            "--wait-pid".into(),
+            pid.into(),
+            "--relaunch".into(),
+        ],
+        None,
+    )?;
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+pub fn install_deb_update(artifact: &Path) -> Result<()> {
+    let out = Command::new("pkexec")
+        .args(["apt-get", "install", "-y"])
+        .arg(artifact)
+        .output()
+        .map_err(|err| {
+            format!(
+                "Could not launch system package installer ({err}). Run: sudo apt install {}",
+                artifact.display()
+            )
+        })?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        return Err(if stderr.trim().is_empty() {
+            format!(
+                "Package installation did not complete. Run: sudo apt install {}",
+                artifact.display()
+            )
+            .into()
+        } else {
+            stderr.trim().into()
+        });
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn install_deb_update(_artifact: &Path) -> Result<()> {
+    Err("Package updates are only used on Debian/Ubuntu Linux.".into())
 }
 
 impl Rule {

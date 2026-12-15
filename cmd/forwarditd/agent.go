@@ -48,6 +48,7 @@ type ruleStatus struct {
 }
 
 type agentStatus struct {
+	Version       string       `json:"version,omitempty"`
 	Relay         string       `json:"relay"`
 	Ports         portRange    `json:"ports"`
 	Pending       bool         `json:"pending"`
@@ -301,7 +302,8 @@ func (a *agent) status(w http.ResponseWriter, r *http.Request) {
 	defer a.mu.Unlock()
 	p := a.settings.Relay
 	result := agentStatus{
-		Relay: p.endpoint(p.TunnelPort), Ports: p.Ports, Pending: a.pending,
+		Version: appVersion,
+		Relay:   p.endpoint(p.TunnelPort), Ports: p.Ports, Pending: a.pending,
 		Rules: make([]ruleStatus, 0, len(a.rules)), UptimeSeconds: int64(time.Since(a.started) / time.Second),
 	}
 	byName := make(map[string]engineStatus, len(a.rules))

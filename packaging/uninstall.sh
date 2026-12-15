@@ -6,9 +6,15 @@ config_root="${XDG_CONFIG_HOME:-$HOME/.config}"
 install_root="$data_root/forward-it/app"
 launcher="$data_root/applications/space.inds.ForwardIt.desktop"
 unit="$config_root/systemd/user/forward-it-agent.service"
+update_service="$config_root/systemd/user/forward-it-desktop-update.service"
+update_timer="$config_root/systemd/user/forward-it-desktop-update.timer"
 if [[ ! -f "$install_root/forwarditd" ]]; then
   echo 'No user installation was found.' >&2
   exit 1
+fi
+if [[ -f "$update_timer" ]]; then
+  systemctl --user disable --now forward-it-desktop-update.timer || true
+  rm -f "$update_timer" "$update_service"
 fi
 if [[ -f "$unit" ]]; then
   systemctl --user disable --now forward-it-agent.service
