@@ -232,7 +232,7 @@
         <article class="card card--row card--open span-4">
           <span class="step-num">2</span>
           <h3>Pair the app with your relay</h3>
-          <p>Import pairing.json. The agent runs as a system service and dials the relay on 7000/tcp.</p>
+          <p>Import pairing.json. The background agent connects to the relay on 7000/tcp.</p>
           <div class="panel" data-fx="silk-folds" data-fx-seed="47" data-fx-palette='{"bg":"#c6d3df","surface":"#d6e0e9","ink":"#25303a","accent":"#7f9fbd"}' data-fx-params='{"tone":1,"speed":0,"drift":0}'>
             <div class="stage stage--fade-b">
               <div class="at-rise fit" style="--fit-max:380px;--ax:max(24px, 50% - 190px);--ay:36px;--ay-sm:24px">
@@ -275,7 +275,7 @@
     <div class="wrap">
       <div class="router" data-moment="liquid-type">
         <h2 id="router-h" class="mo-lt__type">Your router keeps every port closed</h2>
-        <p class="t-lead router__lead">The agent opens one outbound TLS connection to 7000/tcp on your VPS. Clients connect to the VPS and never see your home address.</p>
+        <p class="t-lead router__lead">The agent opens one outbound TLS connection to 7000/tcp on your VPS. Clients use the VPS address. The VPS operator can see your connection’s source IP.</p>
       </div>
       <dl class="router__facts">
         <div><dt>Ports opened on your router</dt><dd>0</dd></div>
@@ -294,7 +294,7 @@
           <ul class="facts">
             <li>Any local port from 1 to 65535</li>
             <li>Public ports from a range you set on the relay</li>
-            <li>Relays on IPv4 or IPv6, x86_64 or ARM64</li>
+            <li>Relays on IPv4 and IPv6, x86_64 or ARM64</li>
           </ul>
           <a class="link" href="/setup/#step-firewall">See the firewall rules for each protocol</a>
         </div>
@@ -318,14 +318,14 @@
             <img class="ic ic-40" src="/assets/icons/ubuntu.svg" alt="Ubuntu" width="40" height="40">
             <img class="ic ic-40" src="/assets/icons/debian.svg" alt="Debian" width="32" height="40">
           </div>
-          <p class="t-small">The app runs on Windows 10 and 11 and on Linux. The relay runs on any Linux VPS, such as Ubuntu or Debian.</p>
+          <p class="t-small">The app runs on Windows 10 and 11 and on Linux. The relay needs a dual-stack Linux VPS with systemd.</p>
         </div>
         <div class="faq span-6 start-7">
           <div class="faq__item"><h3>Does Forward It run a hosted relay?</h3><p>No. The relay runs on a VPS you rent, so traffic only passes through your server.</p></div>
           <div class="faq__item"><h3>How does Forward It differ from plain frp?</h3><p>It is frp underneath. Forward It generates the TLS certificate and token, installs the relay as a systemd unit and manages forwards from a GUI.</p></div>
           <div class="faq__item"><h3>Do I open ports on my router?</h3><p>No. The app connects out to port 7000 on the relay.</p></div>
-          <div class="faq__item"><h3>Which Linux VPS can I use?</h3><p>Any with systemd and a public IPv4 or IPv6 address, on x86_64 or ARM64.</p></div>
-          <div class="faq__item"><h3>How does Forward It secure the tunnel?</h3><p>TLS with the relay certificate from the pairing file, plus a per-relay token. The relay key never leaves the VPS.</p></div>
+          <div class="faq__item"><h3>Which Linux VPS can I use?</h3><p>Use a Linux VPS with systemd, public IPv4 and IPv6 addresses, and an x86_64 or ARM64 CPU.</p></div>
+          <div class="faq__item"><h3>How does Forward It secure the tunnel?</h3><p>TLS with the relay certificate from the pairing file, plus a per-relay token. Keep the relay key and pairing file private.</p></div>
           <div class="faq__item"><h3>Can I forward a port from another device?</h3><p>Yes. Set the target IP to that device on your network, such as a console or a NAS.</p></div>
           
                   </div>
