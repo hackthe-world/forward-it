@@ -17,6 +17,8 @@ pub struct Host {
     pub hostname: String,
     pub user: String,
     pub port: u16,
+    pub host_key_alias: Option<String>,
+    pub known_hosts: Vec<PathBuf>,
 }
 
 #[derive(Clone, Debug)]
@@ -201,12 +203,130 @@ pub fn discover() -> Result<Vec<String>> {
     Ok(names.into_iter().collect())
 }
 
+fn expand_tilde(path: &str) -> PathBuf {
+    if let Some(rest) = path.strip_prefix("~/")
+        && let Some(home) = dirs::home_dir()
+    {
+        return home.join(rest);
+    }
+    PathBuf::from(path)
+}
+
+fn is_path_start(token: &str) -> bool {
+    token.starts_with('/')
+        || token.starts_with("~/")
+        || token.starts_with("~\\")
+        || token.eq_ignore_ascii_case("none")
+        || (token.len() >= 3
+            && token.as_bytes()[0].is_ascii_alphabetic()
+            && token.as_bytes()[1] == b':'
+            && matches!(token.as_bytes()[2], b'/' | b'\\'))
+}
+
+fn split_known_hosts_tokens(value: &str) -> Vec<&str> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    let mut starts = Vec::new();
+    let mut idx = 0;
+    let bytes = trimmed.as_bytes();
+    while idx < bytes.len() {
+        while idx < bytes.len() && bytes[idx].is_ascii_whitespace() {
+            idx += 1;
+        }
+        if idx >= bytes.len() {
+            break;
+        }
+        let word_start = idx;
+        while idx < bytes.len() && !bytes[idx].is_ascii_whitespace() {
+            idx += 1;
+        }
+        let word = &trimmed[word_start..idx];
+        if starts.is_empty() || is_path_start(word) {
+            starts.push(word_start);
+        }
+    }
+    let mut paths = Vec::with_capacity(starts.len());
+    for i in 0..starts.len() {
+        let end = starts.get(i + 1).copied().unwrap_or(trimmed.len());
+        let part = trimmed[starts[i]..end].trim();
+        if !part.is_empty() && !part.eq_ignore_ascii_case("none") {
+            paths.push(part);
+        }
+    }
+    paths
+}
+
+fn parse_known_hosts_line(value: &str) -> Vec<PathBuf> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
+        return Vec::new();
+    }
+    let single = expand_tilde(trimmed);
+    if single.is_file() {
+        return vec![single];
+    }
+    let split: Vec<PathBuf> = split_known_hosts_tokens(trimmed)
+        .into_iter()
+        .map(expand_tilde)
+        .filter(|path| path.is_file())
+        .collect();
+    if !split.is_empty() {
+        return split;
+    }
+    trimmed
+        .split_whitespace()
+        .filter(|part| !part.eq_ignore_ascii_case("none"))
+        .map(expand_tilde)
+        .filter(|path| path.is_file())
+        .collect()
+}
+
+fn host_lookup_name(hostname: &str, port: u16) -> String {
+    if port == 22 {
+        hostname.to_owned()
+    } else {
+        format!("[{hostname}]:{port}")
+    }
+}
+
+fn file_has_known_host(path: &Path, lookup: &str) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    let mut cmd = Command::new("ssh-keygen");
+    cmd.args(["-F", lookup, "-f"]).arg(path);
+    output(cmd, None, 5)
+        .map(|out| !out.trim().is_empty())
+        .unwrap_or(false)
+}
+
+fn known_hosts_contain(paths: &[PathBuf], host: &Host) -> bool {
+    let primary = host_lookup_name(&host.hostname, host.port);
+    let key_alias = host
+        .host_key_alias
+        .as_deref()
+        .map(|name| host_lookup_name(name, host.port));
+    let alias_lookup = (!host.alias.contains('@') && host.alias != host.hostname)
+        .then(|| host_lookup_name(&host.alias, host.port));
+    paths.iter().any(|path| {
+        file_has_known_host(path, &primary)
+            || key_alias
+                .as_deref()
+                .is_some_and(|name| file_has_known_host(path, name))
+            || alias_lookup
+                .as_deref()
+                .is_some_and(|alias| file_has_known_host(path, alias))
+    })
+}
+
 pub fn resolve(target: &str) -> Result<Host> {
     if !valid_target(target) {
         return Err("Enter an SSH alias or user@hostname without spaces or SSH options.".into());
     }
     let mut command = Command::new("ssh");
-    command.args(["-G", "-o", "BatchMode=yes", "--", target]);
+    command.args(["-G", "--", target]);
     let resolved = output(command, None, 15)?;
     let value = |name: &str| {
         resolved
@@ -222,11 +342,25 @@ pub fn resolve(target: &str) -> Result<Host> {
     if !valid_target(&hostname) || !valid_target(&user) || port == 0 {
         return Err("OpenSSH returned an unsupported destination.".into());
     }
+    let host_key_alias = {
+        let raw = value("hostkeyalias ");
+        (!raw.is_empty() && !raw.eq_ignore_ascii_case("none")).then_some(raw)
+    };
+    let mut known_hosts = Vec::new();
+    for prefix in ["userknownhostsfile ", "globalknownhostsfile "] {
+        for line in resolved.lines() {
+            if let Some(rest) = line.strip_prefix(prefix) {
+                known_hosts.extend(parse_known_hosts_line(rest));
+            }
+        }
+    }
     Ok(Host {
         alias: target.into(),
         hostname,
         user,
         port,
+        host_key_alias,
+        known_hosts,
     })
 }
 
@@ -239,6 +373,8 @@ fn pins() -> Result<PathBuf> {
 
 fn ssh_command(host: &Host, script: &str, pin: Option<&Path>) -> Result<Command> {
     let mut command = Command::new("ssh");
+    // Keep flags minimal so the user's own ssh config (ControlMaster, ProxyJump,
+    // IdentityFile, agent forwarding, IPQoS, etc.) works the same as in a terminal.
     command.args([
         "-T",
         "-o",
@@ -246,23 +382,9 @@ fn ssh_command(host: &Host, script: &str, pin: Option<&Path>) -> Result<Command>
         "-o",
         "StrictHostKeyChecking=yes",
         "-o",
-        "ConnectTimeout=10",
-        "-o",
-        "ServerAliveInterval=10",
-        "-o",
-        "ServerAliveCountMax=3",
+        "ConnectTimeout=30",
         "-o",
         "ClearAllForwardings=yes",
-        "-o",
-        "ForwardAgent=no",
-        "-o",
-        "PermitLocalCommand=no",
-        "-o",
-        "UpdateHostKeys=no",
-        "-o",
-        "ControlMaster=no",
-        "-o",
-        "ControlPath=none",
     ]);
     if let Some(path) = pin {
         let pin = path.to_string_lossy().replace('\\', "/");
@@ -279,20 +401,15 @@ fn ssh_command(host: &Host, script: &str, pin: Option<&Path>) -> Result<Command>
 }
 
 fn ssh(host: &Host, script: &str) -> Result<Command> {
+    // Decide locally (zero extra network connections) whether to use the app's
+    // verified pin file: only when the user's own known_hosts has no entry for
+    // this host yet, so a changed key in OpenSSH always fails closed.
     let path = pins()?;
-    if path.exists() {
-        // Preserve OpenSSH's original known-host configuration, including quoted paths.
-        // The app's verified pins are a fallback for an unknown host, never a way to
-        // bypass a changed key in the user's existing configuration.
-        if let Err(err) = output(ssh_command(host, "true", None)?, None, 30) {
-            let message = err.to_string();
-            if message.contains("REMOTE HOST IDENTIFICATION HAS CHANGED") {
-                return Err("This host's saved SSH key changed. Verify the change and correct its OpenSSH known-host entry before retrying.".into());
-            }
-            if message.contains("Host key verification failed") {
-                return ssh_command(host, script, Some(&path));
-            }
-        }
+    if path.is_file()
+        && !known_hosts_contain(&host.known_hosts, host)
+        && file_has_known_host(&path, &host_lookup_name(&host.hostname, host.port))
+    {
+        return ssh_command(host, script, Some(&path));
     }
     ssh_command(host, script, None)
 }
@@ -355,13 +472,9 @@ pub fn check(target: &str) -> Result<Check> {
 
 pub fn scan(target: &str) -> Result<HostKeys> {
     let host = resolve(target)?;
-    // A changed known key must be corrected in OpenSSH, not approved away in this dialog.
-    let check = output(ssh(&host, "true")?, None, 30);
-    if check.as_ref().err().is_some_and(|err| {
-        err.to_string()
-            .contains("REMOTE HOST IDENTIFICATION HAS CHANGED")
-    }) {
-        return Err("This host's saved SSH key has changed. Verify the change with your server provider and update OpenSSH's known-host entry before retrying.".into());
+    // If OpenSSH already has a saved key for this host, never mask a changed key via app pins.
+    if known_hosts_contain(&host.known_hosts, &host) {
+        return Err("This host already has a saved SSH key in your OpenSSH known_hosts file. If the server's key changed, verify it with your provider and update OpenSSH's known_hosts entry before retrying.".into());
     }
     let mut scan = Command::new("ssh-keyscan");
     scan.args([
@@ -459,14 +572,14 @@ pub fn install(setup: Setup) -> Result<PathBuf> {
     if setup.check.existing && !setup.replace {
         return Err("Review and approve replacing the existing relay configuration first.".into());
     }
-    let current = check(&setup.check.host.alias)?;
-    if current.arch != setup.check.arch
-        || current.host.hostname != setup.check.host.hostname
-        || current.host.user != setup.check.host.user
-        || current.host.port != setup.check.host.port
-        || current.existing != setup.check.existing
+    // Verify the SSH alias locally without opening an extra TCP connection; the remote
+    // install script verifies CPU architecture and existing-relay state atomically.
+    let current_host = resolve(&setup.check.host.alias)?;
+    if current_host.hostname != setup.check.host.hostname
+        || current_host.user != setup.check.host.user
+        || current_host.port != setup.check.host.port
     {
-        return Err("The SSH destination or relay installation changed. Check the connection and review it again.".into());
+        return Err("The SSH destination changed. Check the connection and review it again.".into());
     }
     let exports = backend::agent_dir()?
         .parent()
@@ -493,7 +606,7 @@ pub fn install(setup: Setup) -> Result<PathBuf> {
             archive_file(
                 &mut tar,
                 name,
-                &fs::read(payload(&current.arch)?.join(name))?,
+                &fs::read(payload(&setup.check.arch)?.join(name))?,
                 0o700,
             )?;
         }
@@ -524,18 +637,21 @@ pub fn install(setup: Setup) -> Result<PathBuf> {
         let script = format!(
             r#"set -eu
 umask 077
+case "$(uname -m)" in x86_64) arch=amd64;; aarch64|arm64) arch=arm64;; *) echo 'Unsupported server CPU.' >&2; exit 1;; esac
+[ "$arch" = {} ] || {{ echo 'Server CPU changed. Review setup again.' >&2; exit 1; }}
 work=$(mktemp -d /tmp/forward-it.XXXXXXXXXX)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 tar -xf - -C "$work"
-if [ "$(id -u)" = 0 ]; then elevate=''; else elevate='sudo -n'; fi
+if [ "$(id -u)" = 0 ]; then elevate=''; else sudo -n true || {{ echo 'Use root or an SSH user with passwordless sudo for automatic setup.' >&2; exit 1; }}; elevate='sudo -n'; fi
 existing=no
 if $elevate test -e /var/lib/forward-it/relay/frps.json; then existing=yes; fi
 [ "$existing" = {} ] || {{ echo 'Relay configuration changed. Review setup again.' >&2; exit 1; }}
 $elevate bash "$work/install-relay.sh" --config "$work/config"
 "#,
+            quote(&setup.check.arch),
             quote(expected)
         );
-        output(ssh(&current.host, &script)?, Some(input), 180)?;
+        output(ssh(&current_host, &script)?, Some(input), 180)?;
         Ok(())
     };
     if let Err(err) = run() {
@@ -550,14 +666,13 @@ $elevate bash "$work/install-relay.sh" --config "$work/config"
 
 /// Upgrade an existing relay's binaries and systemd units in place over SSH without rotating keys.
 pub fn upgrade(previous: Check) -> Result<String> {
-    let current = check(&previous.host.alias)?;
-    if !current.existing {
+    if !previous.existing {
         return Err("No existing Forward It relay configuration was found on this server.".into());
     }
-    if current.arch != previous.arch
-        || current.host.hostname != previous.host.hostname
-        || current.host.user != previous.host.user
-        || current.host.port != previous.host.port
+    let current_host = resolve(&previous.host.alias)?;
+    if current_host.hostname != previous.host.hostname
+        || current_host.user != previous.host.user
+        || current_host.port != previous.host.port
     {
         return Err("The SSH destination changed. Check the connection and review it again.".into());
     }
@@ -566,7 +681,7 @@ pub fn upgrade(previous: Check) -> Result<String> {
         archive_file(
             &mut tar,
             name,
-            &fs::read(payload(&current.arch)?.join(name))?,
+            &fs::read(payload(&previous.arch)?.join(name))?,
             0o700,
         )?;
     }
@@ -585,21 +700,95 @@ pub fn upgrade(previous: Check) -> Result<String> {
     let mut input = tar.into_inner()?;
     use std::io::{Seek, SeekFrom};
     input.seek(SeekFrom::Start(0))?;
-    let script = r#"set -eu
+    let script = format!(
+        r#"set -eu
 umask 077
+case "$(uname -m)" in x86_64) arch=amd64;; aarch64|arm64) arch=arm64;; *) echo 'Unsupported server CPU.' >&2; exit 1;; esac
+[ "$arch" = {} ] || {{ echo 'Server CPU changed. Review setup again.' >&2; exit 1; }}
 work=$(mktemp -d /tmp/forward-it.XXXXXXXXXX)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 tar -xf - -C "$work"
-if [ "$(id -u)" = 0 ]; then elevate=''; else elevate='sudo -n'; fi
+if [ "$(id -u)" = 0 ]; then elevate=''; else sudo -n true || {{ echo 'Use root or an SSH user with passwordless sudo for automatic setup.' >&2; exit 1; }}; elevate='sudo -n'; fi
+$elevate test -e /var/lib/forward-it/relay/frps.json || {{ echo 'No existing relay configuration found.' >&2; exit 1; }}
 $elevate bash "$work/install-relay.sh" --upgrade
-"#;
-    output(ssh(&current.host, script)?, Some(input), 180)?;
+"#,
+        quote(&previous.arch)
+    );
+    output(ssh(&current_host, &script)?, Some(input), 180)?;
     Ok(format!(
         "{}@{} upgraded to v{} (existing keys preserved)",
-        current.host.user,
-        current.host.hostname,
+        current_host.user,
+        current_host.hostname,
         env!("CARGO_PKG_VERSION")
     ))
+}
+
+#[cfg(windows)]
+fn local_shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+#[cfg(not(windows))]
+fn local_shell_quote(value: &str) -> String {
+    quote(value)
+}
+
+/// Builds a copyable single-line `ssh -t` command the user can run in their own terminal.
+pub fn terminal_install_command(target: &str, host: &str, tunnel: &str, ports: &str) -> String {
+    let target = if target.trim().is_empty() {
+        "root@relay.example.com"
+    } else {
+        target.trim()
+    };
+    let host = if host.trim().is_empty() {
+        "relay.example.com"
+    } else {
+        host.trim()
+    };
+    let tunnel = if tunnel.trim().is_empty() {
+        "7000"
+    } else {
+        tunnel.trim()
+    };
+    let ports = if ports.trim().is_empty() {
+        "20000-20100"
+    } else {
+        ports.trim()
+    };
+    // Avoid double quotes inside the remote script so both POSIX shells and Windows PowerShell
+    // pass the command string verbatim to ssh.
+    let remote = format!(
+        "set -eu; case $(uname -m) in x86_64) a=amd64;; aarch64|arm64) a=arm64;; *) echo Unsupported CPU >&2; exit 1;; esac; d=$(mktemp -d); trap 'rm -rf $d' EXIT; curl -fsSL https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it-linux-$a.tar.gz | tar -xz -C $d; s=; [ $(id -u) = 0 ] || s=sudo; $s bash $d/forward-it-linux-$a/install-relay.sh --host {} --tunnel-port {} --ports {}; $s install -m 0600 -o $(id -un) /var/lib/forward-it/relay/pairing.json ~/pairing.json",
+        quote(host),
+        quote(tunnel),
+        quote(ports)
+    );
+    format!(
+        "ssh -t -- {} {}",
+        local_shell_quote(target),
+        local_shell_quote(&remote)
+    )
+}
+
+/// Builds a copyable command to fetch `~/pairing.json` from the VPS and delete the temporary copy.
+pub fn terminal_fetch_pairing_command(target: &str) -> String {
+    let target = if target.trim().is_empty() {
+        "root@relay.example.com"
+    } else {
+        target.trim()
+    };
+    let quoted_target = local_shell_quote(target);
+    let source = local_shell_quote(&format!("{target}:pairing.json"));
+    #[cfg(windows)]
+    {
+        format!(
+            "scp -- {source} ./pairing.json; if ($?) {{ ssh -- {quoted_target} 'rm -f ~/pairing.json' }}"
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        format!("scp -- {source} ./pairing.json && ssh -- {quoted_target} 'rm -f ~/pairing.json'")
+    }
 }
 
 #[cfg(test)]
@@ -666,6 +855,97 @@ mod tests {
         assert_eq!(entry.header().mode().unwrap(), 0o600);
         assert_eq!(entry.path().unwrap().to_str().unwrap(), "config/relay.key");
     }
+
+    #[test]
+    fn parses_known_hosts_with_spaces_and_multiple_files() {
+        assert_eq!(
+            split_known_hosts_tokens("/home/alice/.ssh/known_hosts /home/alice/.ssh/known_hosts2"),
+            vec![
+                "/home/alice/.ssh/known_hosts",
+                "/home/alice/.ssh/known_hosts2"
+            ]
+        );
+        assert_eq!(
+            split_known_hosts_tokens("/tmp/sub dir/known hosts"),
+            vec!["/tmp/sub dir/known hosts"]
+        );
+        assert_eq!(
+            split_known_hosts_tokens(
+                r"C:\Users\John Doe\.ssh/known_hosts C:\Users\John Doe\.ssh/known_hosts2"
+            ),
+            vec![
+                r"C:\Users\John Doe\.ssh/known_hosts",
+                r"C:\Users\John Doe\.ssh/known_hosts2"
+            ]
+        );
+        assert!(split_known_hosts_tokens("none").is_empty());
+
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("with space");
+        fs::create_dir(&dir).unwrap();
+        let first = dir.join("known hosts");
+        let second = dir.join("known hosts 2");
+        fs::write(&first, "").unwrap();
+        fs::write(&second, "").unwrap();
+        let combined = format!("{} {}", first.display(), second.display());
+        assert_eq!(parse_known_hosts_line(&combined), vec![first.clone(), second]);
+        assert_eq!(parse_known_hosts_line(&first.display().to_string()), vec![first]);
+    }
+
+    #[test]
+    fn ssh_command_uses_minimal_flags_and_preserves_user_config() {
+        let host = Host {
+            alias: "prod".into(),
+            hostname: "203.0.113.10".into(),
+            user: "root".into(),
+            port: 22,
+            host_key_alias: None,
+            known_hosts: Vec::new(),
+        };
+        let cmd = ssh_command(&host, "echo ok", None).unwrap();
+        assert_eq!(cmd.get_program(), "ssh");
+        let args: Vec<String> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(args.contains(&"-T".to_string()));
+        assert!(args.contains(&"BatchMode=yes".to_string()));
+        assert!(args.contains(&"StrictHostKeyChecking=yes".to_string()));
+        assert!(args.contains(&"ConnectTimeout=30".to_string()));
+        assert!(args.contains(&"ClearAllForwardings=yes".to_string()));
+        // Must NOT fight the user's ~/.ssh/config multiplexing, agent, or keepalive settings.
+        for forbidden in [
+            "ControlMaster=no",
+            "ControlPath=none",
+            "ForwardAgent=no",
+            "PermitLocalCommand=no",
+            "UpdateHostKeys=no",
+            "ConnectTimeout=10",
+        ] {
+            assert!(
+                !args.iter().any(|a| a == forbidden),
+                "unexpected ssh override: {forbidden}"
+            );
+        }
+        assert_eq!(args[args.len() - 3..], ["--", "prod", "echo ok"]);
+    }
+
+    #[test]
+    fn terminal_install_command_builds_copyable_ssh_invocation() {
+        let cmd = terminal_install_command("user@147.5.113.21", "147.5.113.21", "7000", "20000-20100");
+        assert!(cmd.starts_with("ssh -t -- "));
+        assert!(cmd.contains("user@147.5.113.21"));
+        assert!(cmd.contains("install-relay.sh"));
+        assert!(cmd.contains("147.5.113.21"));
+        assert!(cmd.contains("20000-20100"));
+        assert!(cmd.contains("~/pairing.json"));
+
+        let fetch = terminal_fetch_pairing_command("user@147.5.113.21");
+        assert!(fetch.starts_with("scp -- "));
+        assert!(fetch.contains("user@147.5.113.21:pairing.json"));
+        assert!(fetch.contains("rm -f ~/pairing.json"));
+    }
+
     #[test]
     #[ignore = "Run through tests/ssh-provision.sh in an isolated Linux namespace"]
     fn provisions_relay_over_real_ssh() {
@@ -678,6 +958,24 @@ mod tests {
         let reviewed_keys = keys.lines.clone();
         trust(keys).unwrap();
         check(&host).unwrap(); // The app pin verifies a previously unknown host.
+        // A changed key in OpenSSH's own known_hosts must still fail closed even when an app pin exists.
+        let bogus_key = reviewed_keys
+            .split_whitespace()
+            .next()
+            .unwrap();
+        fs::write(
+            &user_known,
+            format!("{bogus_key} ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n"),
+        )
+        .unwrap();
+        assert!(
+            check(&host).is_err(),
+            "A changed key in user known_hosts must never be masked by an app pin"
+        );
+        assert!(
+            scan(&host).is_err(),
+            "scan must refuse to mask an existing user known_hosts entry"
+        );
         fs::write(&user_known, reviewed_keys).unwrap();
         let checked = check(&host).unwrap(); // OpenSSH's quoted path also stays valid.
         assert!(!checked.existing);
