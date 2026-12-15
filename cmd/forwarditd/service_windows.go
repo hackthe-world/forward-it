@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -105,7 +106,7 @@ func startSession(dir string, resume bool) error {
 	defer cmd.Process.Release()
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, err := os.Stat(filepath.Join(dir, controlFile)); err == nil {
+		if err := desktopRequest(context.Background(), dir, "status", strings.NewReader("{}"), io.Discard); err == nil {
 			return nil
 		}
 		time.Sleep(100 * time.Millisecond)
