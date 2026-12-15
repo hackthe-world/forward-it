@@ -73,7 +73,7 @@ jobs:
           }
           ./scripts/package-windows.ps1
       - run: cargo test --locked --release --manifest-path desktop/Cargo.toml
-      - run: ./tests/windows-service.ps1 -Installer dist/Forward-It-Windows-x64.exe
+      - run: ./tests/windows-standard-user.ps1 -Installer dist/Forward-It-Windows-x64.exe
       - uses: actions/upload-artifact@v4
         with:
           name: forward-it-windows-x64

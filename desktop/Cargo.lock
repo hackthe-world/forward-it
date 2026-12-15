@@ -959,7 +959,7 @@ dependencies = [
 
 [[package]]
 name = "forward-it"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "dirs",
  "eframe",
@@ -969,7 +969,6 @@ dependencies = [
  "serde_json",
  "tar",
  "tempfile",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
