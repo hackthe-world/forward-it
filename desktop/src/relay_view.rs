@@ -35,7 +35,7 @@ impl Desktop {
                 );
                 ui.label(
                     RichText::new(
-                        "Uses your OpenSSH keys, agent, and config. Automatic setup needs root or passwordless sudo.",
+                        "Runs your system ssh command using your ~/.ssh/config, keys, agent, and multiplexed connections. Automatic setup needs root or passwordless sudo.",
                     )
                     .size(12.5)
                     .color(theme::MUTED),
@@ -383,24 +383,94 @@ impl Desktop {
                 ui.add_space(12.0);
             }
 
-            // Manual setup export collapsible
+            // Manual setup: direct terminal ssh command or file export
             theme::card_frame().show(ui, |ui| {
                 egui::CollapsingHeader::new(theme::text_medium(
-                    "Manual setup · export relay files",
+                    "Manual setup · run ssh in your terminal or export files",
                     14.0,
                     theme::INK,
                 ))
                 .default_open(false)
                 .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 8.0;
                     ui.add_space(6.0);
+
+                    let ssh_target = self.ssh.target.trim();
+                    let relay_host = if self.relay_host.trim().is_empty() {
+                        ssh_target
+                            .split_once('@')
+                            .map(|(_, h)| h)
+                            .unwrap_or(ssh_target)
+                    } else {
+                        self.relay_host.trim()
+                    };
+                    let install_cmd = ssh::terminal_install_command(
+                        ssh_target,
+                        relay_host,
+                        self.relay_port.trim(),
+                        self.relay_ports.trim(),
+                    );
+                    let fetch_cmd = ssh::terminal_fetch_pairing_command(ssh_target);
+
+                    ui.label(theme::text_medium(
+                        "Run ssh directly in your terminal",
+                        13.5,
+                        theme::STRONG,
+                    ));
+                    ui.label(
+                        RichText::new(
+                            "For password logins, encrypted SSH keys, interactive sudo, or custom terminal SSH workflows, run this command yourself, then fetch ~/pairing.json and import it in Overview.",
+                        )
+                        .size(12.5)
+                        .color(theme::MUTED),
+                    );
+                    theme::code_frame().show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.add(
+                            egui::Label::new(theme::text_mono(&install_cmd, 11.5, theme::INK))
+                                .wrap(),
+                        );
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        if ui
+                            .add(StyledButton::ink("Copy ssh install command").small())
+                            .clicked()
+                        {
+                            ui.ctx().copy_text(install_cmd.clone());
+                            self.set_notice(
+                                "SSH command copied",
+                                "Run it in your terminal, then fetch ~/pairing.json and import it in Overview.",
+                            );
+                        }
+                        if ui
+                            .add(StyledButton::secondary("Copy pairing fetch (scp)").small())
+                            .clicked()
+                        {
+                            ui.ctx().copy_text(fetch_cmd.clone());
+                            self.set_notice(
+                                "Pairing fetch command copied",
+                                "Run this after install finishes, then import ./pairing.json in Overview.",
+                            );
+                        }
+                    });
+
+                    ui.add_space(4.0);
+                    theme::hairline(ui);
+                    ui.add_space(4.0);
+
+                    ui.label(theme::text_medium(
+                        "Or export relay files",
+                        13.5,
+                        theme::STRONG,
+                    ));
                     ui.label(
                         RichText::new(
                             "Export the settings above into a forward-it-relay/ folder and run install-relay.sh yourself on the server.",
                         )
-                        .size(13.0)
+                        .size(12.5)
                         .color(theme::MUTED),
                     );
-                    ui.add_space(10.0);
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 12.0;
                         if ui
