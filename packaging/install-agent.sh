@@ -7,6 +7,7 @@ pairing=""
 forwards=""
 application="Home server"
 uninstall=false
+auto_update=true
 protocols=()
 mappings=()
 usage() {
@@ -18,6 +19,7 @@ Usage: sudo bash Forward-It-Headless-Linux.sh --pairing pairing.json [options]
   --udp PUBLIC=IP:PORT        Add a UDP port mapping; repeat for more ports
   --both PUBLIC=IP:PORT       Forward the same public port over TCP and UDP
   --forwards FILE             Import a complete forwards.json instead
+  --no-auto-update            Skip enabling the daily auto-update timer
   --uninstall                 Remove the service and binaries; preserve settings
 
 Examples:
@@ -37,6 +39,7 @@ while (( $# )); do
   case "$1" in
     --help|-h) usage; exit 0 ;;
     --uninstall) uninstall=true; shift ;;
+    --no-auto-update) auto_update=false; shift ;;
     --pairing|--forwards|--name|--tcp|--udp|--both)
       (( $# >= 2 )) || { usage >&2; exit 1; }
       case "$1" in
@@ -58,10 +61,15 @@ root=/var/lib/forward-it-agent
 state="$root/agent"
 binaries=/opt/forward-it-agent
 unit=/etc/systemd/system/forward-it-agent.service
+update_service=/etc/systemd/system/forward-it-agent-update.service
+update_timer=/etc/systemd/system/forward-it-agent-update.timer
 if [[ "$uninstall" == true ]]; then
   [[ -f "$unit" ]] || { echo 'No headless Forward It service was found.' >&2; exit 1; }
+  if [[ -f "$update_timer" ]]; then
+    systemctl disable --now forward-it-agent-update.timer || true
+  fi
   systemctl disable --now forward-it-agent
-  rm -f "$unit" "$binaries/forwarditd" "$binaries/frpc" "$binaries/LICENSE-frp"
+  rm -f "$unit" "$update_service" "$update_timer" "$binaries/forwarditd" "$binaries/frpc" "$binaries/LICENSE-frp"
   rmdir "$binaries"
   systemctl daemon-reload
   echo "Removed the headless client. Private settings remain in $state."
@@ -91,6 +99,9 @@ fi
 [[ -f "$payload/LICENSE-frp" ]] || { echo 'Missing bundled frp license. Download the complete release installer.' >&2; exit 1; }
 "$payload/forwarditd" agent init --dir "$scratch/agent" --pairing "$pairing"
 install -m 0600 "$pairing" "$scratch/agent/pairing.json"
+if [[ -f "$state/update-token" ]]; then
+  install -m 0600 "$state/update-token" "$scratch/agent/update-token"
+fi
 if [[ -n "$forwards" ]]; then
   install -m 0600 "$forwards" "$scratch/agent/forwards.json"
 elif (( ${#mappings[@]} )); then
@@ -139,9 +150,19 @@ staged="$(mktemp -d "$root/agent.stage.XXXXXXXX")"
 cp -a "$scratch/agent/." "$staged/"
 chown -R forward-it-agent:forward-it-agent "$staged"
 chmod 0700 "$staged"
+backup_bins="$(mktemp -d "$root/bins.backup.XXXXXXXX")"
+for binary in forwarditd frpc LICENSE-frp; do
+  if [[ -f "$binaries/$binary" ]]; then
+    cp -p "$binaries/$binary" "$backup_bins/$binary"
+  fi
+done
+if [[ -f "$unit" ]]; then
+  cp -p "$unit" "$backup_bins/forward-it-agent.service"
+fi
 previous=""
 was_running=false
 swapped=false
+bins_swapped=false
 cleanup() {
   local result=$?
   if (( result != 0 )); then
@@ -150,13 +171,29 @@ cleanup() {
       rm -rf "$state"
       if [[ -n "$previous" ]]; then mv "$previous" "$state"; fi
     fi
+    if [[ "$bins_swapped" == true && -n "$backup_bins" ]]; then
+      for binary in forwarditd frpc; do
+        if [[ -f "$backup_bins/$binary" ]]; then
+          install -m 0755 "$backup_bins/$binary" "$binaries/$binary.restore"
+          mv -f "$binaries/$binary.restore" "$binaries/$binary"
+        fi
+      done
+      if [[ -f "$backup_bins/LICENSE-frp" ]]; then
+        install -m 0644 "$backup_bins/LICENSE-frp" "$binaries/LICENSE-frp"
+      fi
+      if [[ -f "$backup_bins/forward-it-agent.service" ]]; then
+        install -m 0644 "$backup_bins/forward-it-agent.service" "$unit"
+      fi
+      systemctl daemon-reload || true
+    fi
     if [[ "$was_running" == true ]]; then systemctl restart forward-it-agent || true; fi
-    echo 'Headless installation failed. The previous client configuration was restored when available.' >&2
+    echo 'Headless installation failed. The previous client binaries and configuration were restored when available.' >&2
   elif [[ -n "$previous" ]]; then rm -rf "$previous"; fi
-  rm -rf "$staged" "$scratch"
+  rm -rf "$staged" "$backup_bins" "$scratch"
 }
 trap cleanup EXIT
 if systemctl is-active --quiet forward-it-agent; then was_running=true; systemctl stop forward-it-agent; fi
+bins_swapped=true
 for binary in forwarditd frpc; do
   install -m 0755 "$payload/$binary" "$binaries/$binary.new"
   mv -f "$binaries/$binary.new" "$binaries/$binary"
@@ -185,6 +222,35 @@ ReadWritePaths=/var/lib/forward-it-agent/agent
 WantedBy=multi-user.target
 UNIT
 install -m 0644 "$scratch/unit" "$unit"
+if [[ "$auto_update" == true ]]; then
+  cat > "$scratch/update.service" <<'UNIT'
+[Unit]
+Description=Update Forward It headless client
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/forward-it-agent/forwarditd update apply --component headless
+TimeoutStartSec=5min
+PrivateTmp=yes
+UNIT
+  cat > "$scratch/update.timer" <<'UNIT'
+[Unit]
+Description=Check for Forward It headless client updates daily
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=24h
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+  install -m 0644 "$scratch/update.service" "$update_service"
+  install -m 0644 "$scratch/update.timer" "$update_timer"
+fi
 if [[ -d "$state" ]]; then
   previous="$(mktemp -d "$root/agent.previous.XXXXXXXX")"; rmdir "$previous"; mv "$state" "$previous"
 fi
@@ -192,6 +258,9 @@ swapped=true
 mv "$staged" "$state"
 systemctl daemon-reload
 systemctl enable forward-it-agent
+if [[ "$auto_update" == true ]]; then
+  systemctl enable --now forward-it-agent-update.timer
+fi
 systemctl restart forward-it-agent
 ready=false
 for attempt in {1..20}; do

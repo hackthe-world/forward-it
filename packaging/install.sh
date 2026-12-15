@@ -8,6 +8,8 @@ state_root="${XDG_STATE_HOME:-$HOME/.local/state}"
 install_root="$data_root/forward-it/app"
 launcher="$data_root/applications/space.inds.ForwardIt.desktop"
 unit="$config_root/systemd/user/forward-it-agent.service"
+update_service="$config_root/systemd/user/forward-it-desktop-update.service"
+update_timer="$config_root/systemd/user/forward-it-desktop-update.timer"
 
 if [[ "$(uname -s)" != Linux ]]; then
   echo 'This installer runs on Linux.' >&2
@@ -105,7 +107,34 @@ NoNewPrivileges=yes
 WantedBy=default.target
 UNIT
 mv -f "$unit.new" "$unit"
+cat > "$update_service.new" <<UNIT
+[Unit]
+Description=Update Forward It desktop installation
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=$(systemd_quote "$install_root/forwarditd") update apply --component desktop
+TimeoutStartSec=5min
+UNIT
+mv -f "$update_service.new" "$update_service"
+cat > "$update_timer.new" <<'UNIT'
+[Unit]
+Description=Check for Forward It desktop updates
+
+[Timer]
+OnStartupSec=5min
+OnUnitActiveSec=6h
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+mv -f "$update_timer.new" "$update_timer"
 systemctl --user daemon-reload
+systemctl --user enable --now forward-it-desktop-update.timer
 if [[ -f "$state_root/forward-it/agent/agent.json" ]]; then
   systemctl --user enable forward-it-agent.service
   systemctl --user restart forward-it-agent.service

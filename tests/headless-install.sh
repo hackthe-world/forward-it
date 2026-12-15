@@ -73,6 +73,8 @@ bash "$script" --pairing "$fixture/relay/pairing.json" --name 'Home "game" serve
 state=/var/lib/forward-it-agent/agent
 unit=/etc/systemd/system/forward-it-agent.service
 grep -q '^User=forward-it-agent$' "$unit"
+test -f /etc/systemd/system/forward-it-agent-update.service
+test -f /etc/systemd/system/forward-it-agent-update.timer
 test "$(stat -c %a "$state")" = 700
 test "$(stat -c %a "$state/agent.json")" = 600
 status() {
@@ -101,6 +103,8 @@ for attempt in {1..30}; do if status > /dev/null 2>&1; then break; fi; sleep 0.2
 status >/dev/null
 bash "$script" --uninstall
 test ! -e "$unit"
+test ! -e /etc/systemd/system/forward-it-agent-update.service
+test ! -e /etc/systemd/system/forward-it-agent-update.timer
 test ! -e /opt/forward-it-agent/forwarditd
 test -f "$state/agent.json"
 echo 'PASS: headless install, real daemon, mixed protocols, IPv6 target, validation, update, rollback and uninstall preserving state'

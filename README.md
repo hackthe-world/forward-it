@@ -53,6 +53,15 @@ If you exported relay settings from the desktop, transfer the export folder and 
 
 The relay requires working IPv4 and IPv6 sockets. The tunnel and public TCP/UDP listeners always bind to `::`; IPv4-only configurations are rejected. Installation and startup probe both families and stop if either fails. Configure the hostname's DNS A and AAAA records and permit the agent tunnel port plus the public forwarding ports at the VPS firewall. Enable the relay with `systemctl enable --now forward-it-relay`. If you run a service with its own authentication, continue to use it on the public endpoint.
 
+## Automatic updates
+
+Forward It checks public GitHub Releases (`hackthe-world/forward-it`) and verifies every download against `SHA256SUMS` before applying an update.
+
+- **Desktop app**: Checks on launch and every 30 minutes (plus a manual **Check for updates** button in **Overview**). When automatic updates are enabled (on by default), Windows per-user and Linux archive installations download, verify, apply, and relaunch into the newer version automatically. Linux archive installs also enable a user timer (`forward-it-desktop-update.timer`). System `.deb` installs verify the package and prompt for `apt` installation.
+- **Headless Linux client**: `Forward-It-Headless-Linux.sh` enables a daily randomized `forward-it-agent-update.timer` running `/opt/forward-it-agent/forwarditd update apply --component headless`. Existing pairing and port mappings are preserved, and binaries plus configuration roll back automatically if startup fails. Pass `--no-auto-update` to skip the timer.
+- **Relay server**: `install-relay.sh` enables a daily randomized `forward-it-relay-update.timer` running `/opt/forward-it/forwarditd update apply --component relay` (`install-relay.sh --upgrade`). TLS certificates, tokens, and client pairings are preserved, with automatic binary rollback if restart fails. You can also upgrade an existing relay’s binaries in place over SSH from **Relay setup** in the desktop app.
+- **Manual CLI**: Run `forwarditd version`, `forwarditd update check`, or `forwarditd update apply --component desktop|headless|relay`.
+
 ## Build
 
 The GitHub Actions workflow builds the native packages. On Linux, use Go 1.27.5+, Rust 1.95+, curl and archive tools, then run `scripts/package.sh`. On Windows use Go, Rust, PowerShell 7, and NSIS, then run `scripts/package-windows.ps1`.

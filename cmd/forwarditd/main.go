@@ -32,8 +32,15 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) error {
+	if len(args) >= 1 && args[0] == "version" {
+		fmt.Println(appVersion)
+		return nil
+	}
+	if len(args) >= 1 && args[0] == "update" {
+		return runUpdateCommand(ctx, args)
+	}
 	if len(args) < 2 {
-		return errors.New("expected relay init/run or agent init/run")
+		return errors.New("expected relay init/run, agent init/run, update check/apply, or version")
 	}
 	flags := flag.NewFlagSet(args[0]+" "+args[1], flag.ContinueOnError)
 	dir := flags.String("dir", "", "state directory (default ./"+args[0]+"-data)")

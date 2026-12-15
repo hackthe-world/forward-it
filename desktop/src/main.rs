@@ -4,30 +4,22 @@ mod backend;
 mod platform;
 mod relay_view;
 mod ssh;
+mod theme;
 mod views;
 
 use std::{
     path::PathBuf,
-    sync::mpsc::{self, Receiver, Sender},
+    sync::{
+        Arc,
+        mpsc::{self, Receiver, Sender},
+    },
     thread,
     time::{Duration, Instant},
 };
 
-use backend::{AgentSettings, Result, Status};
-use eframe::egui::{self, Color32, Frame, Margin, RichText, Stroke, TextEdit, Vec2};
+use backend::{AgentSettings, Result, Status, UpdateCheck, UpdateDownload, UpdatePreferences};
+use eframe::egui;
 use serde_json::{Value, json};
-
-const BACKGROUND: Color32 = Color32::from_rgb(17, 20, 24);
-const SURFACE: Color32 = Color32::from_rgb(27, 31, 37);
-const RAISED: Color32 = Color32::from_rgb(36, 42, 49);
-const CONTROL: Color32 = Color32::from_rgb(52, 62, 71);
-const HOVER: Color32 = Color32::from_rgb(65, 76, 86);
-const LINE: Color32 = Color32::from_rgb(53, 60, 68);
-const TEXT: Color32 = Color32::from_rgb(216, 220, 224);
-const MUTED: Color32 = Color32::from_rgb(163, 171, 179);
-const ACCENT: Color32 = Color32::from_rgb(176, 190, 201);
-const FOCUS: Color32 = Color32::from_rgb(137, 152, 164);
-const WARNING: Color32 = Color32::from_rgb(201, 165, 165);
 
 enum Job {
     DiscoverSsh,
@@ -35,10 +27,15 @@ enum Job {
     ScanSsh(String),
     TrustSsh(ssh::HostKeys),
     InstallSsh(ssh::Setup),
+    UpgradeSsh(ssh::Check),
     Pair(PathBuf),
     Start,
     Stop,
     Status,
+    CheckUpdate { silent: bool },
+    DownloadUpdate { auto_triggered: bool },
+    LaunchApplyUpdate(PathBuf),
+    InstallDebUpdate(PathBuf),
     SaveForward(Option<String>, Value),
     SetEnabled(String, bool),
     Remove(String),
@@ -51,8 +48,13 @@ enum Change {
     SshKeys(ssh::HostKeys),
     SshTrusted,
     RelayInstalled(PathBuf),
+    RelayUpgraded(String),
     Paired,
     Status(Status),
+    UpdateChecked { check: UpdateCheck, silent: bool },
+    UpdateDownloaded { download: UpdateDownload, auto_triggered: bool },
+    UpdateLaunched,
+    DebInstalled,
     ForwardSaved,
     Notice(String),
 }
@@ -67,6 +69,23 @@ fn perform(dir: &std::path::Path, job: Job) -> Result<Change> {
             Ok(Change::SshTrusted)
         }
         Job::InstallSsh(setup) => Ok(Change::RelayInstalled(ssh::install(setup)?)),
+        Job::UpgradeSsh(check) => Ok(Change::RelayUpgraded(ssh::upgrade(check)?)),
+        Job::CheckUpdate { silent } => Ok(Change::UpdateChecked {
+            check: backend::check_update(dir)?,
+            silent,
+        }),
+        Job::DownloadUpdate { auto_triggered } => Ok(Change::UpdateDownloaded {
+            download: backend::download_update(dir)?,
+            auto_triggered,
+        }),
+        Job::LaunchApplyUpdate(artifact) => {
+            backend::launch_apply_update(dir, &artifact)?;
+            Ok(Change::UpdateLaunched)
+        }
+        Job::InstallDebUpdate(artifact) => {
+            backend::install_deb_update(&artifact)?;
+            Ok(Change::DebInstalled)
+        }
         Job::Pair(pairing) => {
             if dir.join("control.json").exists() {
                 platform::stop(dir)?;
@@ -120,12 +139,32 @@ fn perform(dir: &std::path::Path, job: Job) -> Result<Change> {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
     Overview,
     Forwards,
     Relay,
     Help,
+}
+
+impl Page {
+    fn title(self) -> &'static str {
+        match self {
+            Page::Overview => "Overview",
+            Page::Forwards => "Applications",
+            Page::Relay => "Relay setup",
+            Page::Help => "Help",
+        }
+    }
+
+    fn icon(self) -> theme::Icon {
+        match self {
+            Page::Overview => theme::Icon::Overview,
+            Page::Forwards => theme::Icon::Forwards,
+            Page::Relay => theme::Icon::Relay,
+            Page::Help => theme::Icon::Help,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -153,6 +192,7 @@ struct ForwardForm {
     original: Option<String>,
     name: String,
     ports: Vec<PortForm>,
+    dirty: bool,
 }
 
 impl Default for ForwardForm {
@@ -161,24 +201,42 @@ impl Default for ForwardForm {
             original: None,
             name: String::new(),
             ports: vec![PortForm::default()],
+            dirty: false,
         }
     }
+}
+
+struct Toast {
+    title: String,
+    detail: String,
+    error: bool,
+    created: Instant,
 }
 
 struct Desktop {
     agent: Option<AgentSettings>,
     dir: PathBuf,
     job: Sender<Job>,
-    results: Receiver<(bool, Result<Change>)>,
+    results: Receiver<(bool, bool, Result<Change>)>,
     busy: Option<&'static str>,
     polling: bool,
     next_poll: Instant,
+    update_prefs: UpdatePreferences,
+    update_checking: bool,
+    update_applying: Option<String>,
+    update_info: Option<UpdateCheck>,
+    update_error: Option<String>,
+    staged_update: Option<UpdateDownload>,
+    auto_update_attempted: Option<String>,
+    next_update_check: Instant,
+    close_for_update: bool,
     page: Page,
     status: Option<Status>,
     status_error: String,
-    notice: String,
-    error: bool,
+    toast: Option<Toast>,
     editor: Option<ForwardForm>,
+    editor_error: Option<String>,
+    pending_select_name: Option<String>,
     remove: Option<String>,
     filter: String,
     relay_host: String,
@@ -191,6 +249,7 @@ impl Desktop {
     fn new(ctx: &egui::Context) -> Result<Self> {
         let dir = backend::agent_dir()?;
         let agent = backend::settings(&dir)?;
+        let update_prefs = backend::load_update_prefs(&dir);
         let (job, queue) = mpsc::channel();
         let (report, results) = mpsc::channel();
         let context = ctx.clone();
@@ -198,7 +257,17 @@ impl Desktop {
         thread::spawn(move || {
             while let Ok(job) = queue.recv() {
                 let polling = matches!(job, Job::Status);
-                if report.send((polling, perform(&worker_dir, job))).is_err() {
+                let background_update = matches!(
+                    job,
+                    Job::CheckUpdate { silent: true }
+                        | Job::DownloadUpdate {
+                            auto_triggered: true
+                        }
+                );
+                if report
+                    .send((polling, background_update, perform(&worker_dir, job)))
+                    .is_err()
+                {
                     break;
                 }
                 context.request_repaint();
@@ -212,12 +281,22 @@ impl Desktop {
             busy: None,
             polling: false,
             next_poll: Instant::now(),
+            update_prefs,
+            update_checking: false,
+            update_applying: None,
+            update_info: None,
+            update_error: None,
+            staged_update: None,
+            auto_update_attempted: None,
+            next_update_check: Instant::now() + Duration::from_secs(2),
+            close_for_update: false,
             page: Page::Overview,
             status: None,
             status_error: String::new(),
-            notice: String::new(),
-            error: false,
+            toast: None,
             editor: None,
+            editor_error: None,
+            pending_select_name: None,
             remove: None,
             filter: String::new(),
             relay_host: String::new(),
@@ -227,21 +306,74 @@ impl Desktop {
         })
     }
 
+    fn set_notice(&mut self, title: impl Into<String>, detail: impl Into<String>) {
+        self.toast = Some(Toast {
+            title: title.into(),
+            detail: detail.into(),
+            error: false,
+            created: Instant::now(),
+        });
+    }
+
+    fn set_error(&mut self, message: impl Into<String>) {
+        self.toast = Some(Toast {
+            title: "Action failed".into(),
+            detail: message.into(),
+            error: true,
+            created: Instant::now(),
+        });
+    }
+
     fn submit(&mut self, job: Job, label: &'static str) {
-        self.notice.clear();
-        self.error = false;
+        self.editor_error = None;
         if self.job.send(job).is_ok() {
             self.busy = Some(label);
         }
     }
 
+    fn start_update_check(&mut self, silent: bool) {
+        if self.update_checking || self.update_applying.is_some() {
+            return;
+        }
+        if !silent {
+            self.update_error = None;
+        }
+        if self.job.send(Job::CheckUpdate { silent }).is_ok() {
+            self.update_checking = true;
+            if !silent {
+                self.busy = Some("Checking for updates…");
+            }
+        }
+    }
+
+    fn start_update_download(&mut self, version: String, auto_triggered: bool) {
+        if self.update_applying.is_some() {
+            return;
+        }
+        self.update_error = None;
+        if self
+            .job
+            .send(Job::DownloadUpdate { auto_triggered })
+            .is_ok()
+        {
+            self.update_applying = Some(format!("Downloading v{version}…"));
+            if !auto_triggered {
+                self.busy = Some("Downloading and verifying update…");
+            }
+        }
+    }
+
     fn collect(&mut self, ctx: &egui::Context) {
-        while let Ok((poll, result)) = self.results.try_recv() {
+        while let Ok((poll, bg_update, result)) = self.results.try_recv() {
             if poll {
                 self.polling = false;
                 if self.agent.is_some() {
                     match result {
-                        Ok(Change::Status(status)) => self.status = Some(status),
+                        Ok(Change::Status(status)) => {
+                            self.status = Some(status);
+                            self.status_error.clear();
+                            self.sync_editor_with_status();
+                        }
                         Err(err) => {
                             self.status = None;
                             self.status_error = err.to_string();
@@ -251,26 +383,36 @@ impl Desktop {
                 }
                 continue;
             }
-            self.busy = None;
+            if !bg_update {
+                self.busy = None;
+            }
             self.next_poll = Instant::now();
             match result {
                 Ok(Change::SshHosts(hosts)) => {
                     self.ssh.searched = true;
                     self.ssh.hosts = hosts;
-                    self.notice = if self.ssh.hosts.is_empty() {
-                        "No explicit SSH aliases found. Enter user@hostname below.".into()
+                    if self.ssh.hosts.is_empty() {
+                        self.set_notice(
+                            "No SSH aliases found",
+                            "Enter user@hostname manually below.",
+                        );
                     } else {
-                        "Choose an SSH host, then check its connection.".into()
-                    };
+                        self.set_notice(
+                            format!("Found {} SSH host(s)", self.ssh.hosts.len()),
+                            "Choose a host below, then check its connection.",
+                        );
+                    }
                 }
                 Ok(Change::SshChecked(check)) => {
                     if self.relay_host.trim().is_empty() {
                         self.relay_host = check.host.hostname.clone();
                     }
+                    let summary = format!(
+                        "{}@{} · Linux {}",
+                        check.host.user, check.host.hostname, check.arch
+                    );
                     self.ssh.checked = Some(check);
-                    self.notice =
-                        "SSH and server requirements checked. Review the installation below."
-                            .into();
+                    self.set_notice("Server requirements checked", summary);
                 }
                 Ok(Change::SshKeys(keys)) => self.ssh.keys = Some(keys),
                 Ok(Change::SshTrusted) => self.submit(
@@ -280,63 +422,159 @@ impl Desktop {
                 Ok(Change::RelayInstalled(pairing)) => {
                     self.ssh.installed = Some(pairing.clone());
                     self.ssh.checked = None;
-                    self.notice = format!(
-                        "Relay installed. Pairing this desktop. Recovery file: {}",
-                        pairing.display()
+                    self.set_notice(
+                        "Relay installed",
+                        format!("Pairing desktop · {}", pairing.display()),
                     );
                     self.submit(Job::Pair(pairing), "Pairing this desktop…");
+                }
+                Ok(Change::RelayUpgraded(summary)) => {
+                    self.ssh.checked = None;
+                    self.set_notice("Relay upgraded", summary);
                 }
                 Ok(Change::Paired) => match backend::settings(&self.dir) {
                     Ok(settings) => {
                         self.agent = settings;
                         self.submit(Job::Start, "Starting the service…");
                     }
-                    Err(err) => {
-                        self.notice = err.to_string();
-                        self.error = true;
-                    }
+                    Err(err) => self.set_error(err.to_string()),
                 },
-                Ok(Change::Notice(msg)) => self.notice = msg,
+                Ok(Change::UpdateChecked { check, silent }) => {
+                    self.update_checking = false;
+                    self.update_error = None;
+                    self.next_update_check = Instant::now() + Duration::from_secs(30 * 60);
+                    let newer = check.update_available;
+                    let latest = check.latest_version.clone();
+                    let can_auto = check.can_auto_apply;
+                    self.update_info = Some(check);
+                    if newer {
+                        let should_auto = self.update_prefs.auto_update
+                            && can_auto
+                            && self.auto_update_attempted.as_deref() != Some(latest.as_str());
+                        if should_auto {
+                            self.auto_update_attempted = Some(latest.clone());
+                            self.start_update_download(latest, true);
+                        } else if !silent {
+                            self.set_notice(
+                                format!("Update v{latest} available"),
+                                "Install from Overview.",
+                            );
+                        }
+                    } else if !silent {
+                        self.set_notice(
+                            "Forward It is up to date",
+                            format!("Running v{}", env!("CARGO_PKG_VERSION")),
+                        );
+                    }
+                }
+                Ok(Change::UpdateDownloaded {
+                    download,
+                    auto_triggered,
+                }) => {
+                    let version = download.check.latest_version.clone();
+                    let can_auto = download.check.can_auto_apply;
+                    let artifact = PathBuf::from(&download.artifact_path);
+                    self.staged_update = Some(download);
+                    if can_auto {
+                        self.update_applying = Some(format!("Installing v{version}…"));
+                        let _ = self.job.send(Job::LaunchApplyUpdate(artifact));
+                    } else {
+                        self.update_applying = None;
+                        if !auto_triggered {
+                            self.set_notice(
+                                format!("Verified v{version} package"),
+                                "Use Install update in Overview to apply.",
+                            );
+                        }
+                    }
+                }
+                Ok(Change::UpdateLaunched) => {
+                    self.update_applying = Some("Restarting into updated Forward It…".into());
+                    self.close_for_update = true;
+                }
+                Ok(Change::DebInstalled) => {
+                    self.update_applying = None;
+                    self.staged_update = None;
+                    self.set_notice(
+                        "Package updated",
+                        "Restart Forward It to open the new version.",
+                    );
+                }
+                Ok(Change::Notice(msg)) => {
+                    self.set_notice(msg, "");
+                    if let Some(form) = self.editor.as_mut() {
+                        form.dirty = false;
+                    }
+                }
                 Ok(Change::ForwardSaved) => {
-                    self.editor = None;
-                    self.notice = "Application saved.".into();
+                    let saved_name = self.editor.as_ref().map(|f| f.name.trim().to_owned());
+                    if self.editor.as_ref().is_some_and(|f| f.original.is_none()) {
+                        self.pending_select_name = saved_name.clone();
+                        self.editor = None;
+                    } else if let Some(form) = self.editor.as_mut() {
+                        form.dirty = false;
+                    }
+                    self.editor_error = None;
+                    self.set_notice("Application saved", saved_name.unwrap_or_default());
                 }
                 Ok(Change::Status(_)) => {}
                 Err(err) => {
-                    self.notice = err.to_string();
-                    self.error = true;
+                    let msg = err.to_string();
+                    if bg_update {
+                        self.update_checking = false;
+                        self.update_applying = None;
+                        self.update_error = Some(msg);
+                        self.next_update_check = Instant::now() + Duration::from_secs(30 * 60);
+                    } else {
+                        if self.update_checking || self.update_applying.is_some() {
+                            self.update_checking = false;
+                            self.update_applying = None;
+                            self.update_error = Some(msg.clone());
+                        }
+                        if self.page == Page::Forwards && self.editor.is_some() {
+                            self.editor_error = Some(msg.clone());
+                        }
+                        self.set_error(msg);
+                    }
                 }
             }
         }
+
+        if self.close_for_update {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+
+        // Background automatic update check on launch & every 30 minutes
+        if !self.update_checking
+            && self.update_applying.is_none()
+            && Instant::now() >= self.next_update_check
+        {
+            self.start_update_check(true);
+            self.next_update_check = Instant::now() + Duration::from_secs(30 * 60);
+        }
+
+        // Auto-dismiss non-error toasts after 4.5 seconds
+        if let Some(toast) = &self.toast
+            && !toast.error
+        {
+            if toast.created.elapsed() >= Duration::from_millis(4500) {
+                self.toast = None;
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(250));
+            }
+        }
+
         if self.agent.is_some() {
             if self.busy.is_none() && !self.polling && Instant::now() >= self.next_poll {
                 self.polling = self.job.send(Job::Status).is_ok();
                 self.next_poll = Instant::now() + Duration::from_secs(3);
             }
             ctx.request_repaint_after(Duration::from_millis(300));
+        } else {
+            ctx.request_repaint_after(Duration::from_secs(1));
         }
     }
-}
-
-fn field(ui: &mut egui::Ui, label: &str, value: &mut String, hint: &str) {
-    ui.label(RichText::new(label).color(MUTED));
-    ui.add(
-        TextEdit::singleline(value)
-            .hint_text(hint)
-            .desired_width(f32::INFINITY),
-    );
-}
-
-fn primary(text: &str) -> egui::Button<'_> {
-    egui::Button::new(RichText::new(text).strong()).fill(CONTROL)
-}
-
-fn card() -> Frame {
-    Frame::new()
-        .fill(SURFACE)
-        .stroke(Stroke::new(1.0_f32, LINE))
-        .corner_radius(9)
-        .inner_margin(Margin::same(15))
 }
 
 impl eframe::App for Desktop {
@@ -349,8 +587,9 @@ impl eframe::App for Desktop {
 fn main() -> eframe::Result {
     let viewport = egui::ViewportBuilder::default()
         .with_app_id("space.inds.ForwardIt")
-        .with_inner_size([1020.0, 690.0])
-        .with_min_inner_size([760.0, 500.0]);
+        .with_inner_size([1080.0, 700.0])
+        .with_min_inner_size([780.0, 520.0])
+        .with_icon(Arc::new(theme::window_icon()));
     eframe::run_native(
         "Forward It",
         eframe::NativeOptions {
@@ -358,37 +597,7 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         Box::new(|cc| {
-            let mut visuals = egui::Visuals::dark();
-            visuals.override_text_color = Some(TEXT);
-            visuals.weak_text_color = Some(MUTED);
-            visuals.hyperlink_color = ACCENT;
-            visuals.warn_fg_color = WARNING;
-            visuals.error_fg_color = WARNING;
-            visuals.panel_fill = BACKGROUND;
-            visuals.window_fill = SURFACE;
-            visuals.window_stroke = Stroke::new(1.0_f32, LINE);
-            visuals.extreme_bg_color = BACKGROUND;
-            visuals.faint_bg_color = SURFACE;
-            visuals.code_bg_color = RAISED;
-            visuals.selection.bg_fill = CONTROL;
-            visuals.selection.stroke = Stroke::new(1.0_f32, FOCUS);
-            for (widget, fill) in [
-                (&mut visuals.widgets.noninteractive, SURFACE),
-                (&mut visuals.widgets.inactive, RAISED),
-                (&mut visuals.widgets.hovered, HOVER),
-                (&mut visuals.widgets.active, HOVER),
-                (&mut visuals.widgets.open, CONTROL),
-            ] {
-                widget.bg_fill = fill;
-                widget.weak_bg_fill = fill;
-            }
-            cc.egui_ctx.set_theme(egui::Theme::Dark);
-            cc.egui_ctx.set_visuals(visuals);
-            cc.egui_ctx.style_mut(|style| {
-                style.spacing.item_spacing = Vec2::new(10.0, 9.0);
-                style.spacing.interact_size.y = 27.0;
-                style.spacing.button_padding = Vec2::new(9.0, 5.0);
-            });
+            theme::apply(&cc.egui_ctx);
             Ok(Box::new(Desktop::new(&cc.egui_ctx)?))
         }),
     )

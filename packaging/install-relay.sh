@@ -6,13 +6,18 @@ configuration=""
 relay_host=""
 tunnel=7000
 ports=20000-20100
+upgrade=false
+auto_update=true
 usage() {
-  echo 'Usage: sudo bash install-relay.sh --config /path/to/export'
-  echo '   or: sudo bash install-relay.sh --host relay.example.com [--tunnel-port 7000] [--ports 20000-20100]'
+  echo 'Usage: sudo bash install-relay.sh --config /path/to/export [--no-auto-update]'
+  echo '   or: sudo bash install-relay.sh --host relay.example.com [--tunnel-port 7000] [--ports 20000-20100] [--no-auto-update]'
+  echo '   or: sudo bash install-relay.sh --upgrade [--no-auto-update]'
 }
 while (( $# )); do
   case "$1" in
     --help|-h) usage; exit 0 ;;
+    --upgrade) upgrade=true; shift ;;
+    --no-auto-update) auto_update=false; shift ;;
     --config|--host|--tunnel-port|--ports)
       if (( $# < 2 )); then usage >&2; exit 1; fi
       case "$1" in
@@ -29,11 +34,15 @@ if (( EUID != 0 )); then
   echo 'Run the relay installer as root, for example with sudo bash install-relay.sh.' >&2
   exit 1
 fi
-if [[ -z "$configuration" && -z "$relay_host" || -n "$configuration" && -n "$relay_host" ]]; then
+modes=0
+[[ -n "$configuration" ]] && (( modes += 1 ))
+[[ -n "$relay_host" ]] && (( modes += 1 ))
+[[ "$upgrade" == true ]] && (( modes += 1 ))
+if (( modes != 1 )); then
   usage >&2
   exit 1
 fi
-for tool in systemctl install getent useradd; do
+for tool in systemctl install getent useradd mktemp; do
   command -v "$tool" >/dev/null || { echo "Missing required tool: $tool" >&2; exit 1; }
 done
 for binary in forwarditd frps; do
@@ -43,67 +52,141 @@ done
 systemctl show-environment >/dev/null
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
-if [[ -n "$relay_host" ]]; then
-  "$payload/forwarditd" relay init --dir "$scratch/relay" --host "$relay_host" \
-    --tunnel-port "$tunnel" --ports "$ports"
-  configuration="$scratch/relay"
+if [[ "$upgrade" == true ]]; then
+  [[ -f /var/lib/forward-it/relay/frps.json ]] || { echo 'No existing relay configuration found in /var/lib/forward-it/relay.' >&2; exit 1; }
+  "$payload/forwarditd" relay check --dir /var/lib/forward-it/relay
 else
-  configuration="$(cd -- "$configuration" && pwd)"
+  if [[ -n "$relay_host" ]]; then
+    "$payload/forwarditd" relay init --dir "$scratch/relay" --host "$relay_host" \
+      --tunnel-port "$tunnel" --ports "$ports"
+    configuration="$scratch/relay"
+  else
+    configuration="$(cd -- "$configuration" && pwd)"
+  fi
+  "$payload/forwarditd" relay check --dir "$configuration"
 fi
-"$payload/forwarditd" relay check --dir "$configuration"
 if ! getent passwd forward-it >/dev/null; then
   useradd --system --user-group --no-create-home forward-it
 fi
 install -d -m 0755 /opt/forward-it
 install -d -o forward-it -g forward-it -m 0700 /var/lib/forward-it
-staged="$(mktemp -d /var/lib/forward-it/relay.stage.XXXXXX)"
+staged=""
 previous=""
+backup_bins=""
 was_running=false
 swapped=false
+bins_swapped=false
 cleanup() {
   local result=$?
   if (( result != 0 )); then
+    systemctl stop forward-it-relay || true
     if [[ "$swapped" == true ]]; then
       rm -rf /var/lib/forward-it/relay
       if [[ -n "$previous" ]]; then mv "$previous" /var/lib/forward-it/relay; fi
+    fi
+    if [[ "$bins_swapped" == true && -n "$backup_bins" ]]; then
+      for binary in forwarditd frps; do
+        if [[ -f "$backup_bins/$binary" ]]; then
+          install -m 0755 "$backup_bins/$binary" "/opt/forward-it/$binary.restore"
+          mv -f "/opt/forward-it/$binary.restore" "/opt/forward-it/$binary"
+        fi
+      done
+      if [[ -f "$backup_bins/forward-it-relay.service" ]]; then
+        install -m 0644 "$backup_bins/forward-it-relay.service" /etc/systemd/system/forward-it-relay.service
+      fi
+      systemctl daemon-reload || true
     fi
     if [[ "$was_running" == true ]]; then systemctl restart forward-it-relay || true; fi
     echo 'Relay installation failed. Check the error above and the service logs.' >&2
   elif [[ -n "$previous" ]]; then
     rm -rf "$previous"
   fi
-  rm -rf "$staged" "$scratch"
+  rm -rf "$staged" "$backup_bins" "$scratch"
 }
 trap cleanup EXIT
-for file in frps.json relay.pem relay.key; do
-  install -o forward-it -g forward-it -m 0600 "$configuration/$file" "$staged/$file"
-done
-if [[ -f "$configuration/pairing.json" ]]; then
-  install -o forward-it -g forward-it -m 0600 "$configuration/pairing.json" "$staged/pairing.json"
+if [[ "$upgrade" != true ]]; then
+  staged="$(mktemp -d /var/lib/forward-it/relay.stage.XXXXXX)"
+  for file in frps.json relay.pem relay.key; do
+    install -o forward-it -g forward-it -m 0600 "$configuration/$file" "$staged/$file"
+  done
+  if [[ -f "$configuration/pairing.json" ]]; then
+    install -o forward-it -g forward-it -m 0600 "$configuration/pairing.json" "$staged/pairing.json"
+  fi
+  if [[ -f /var/lib/forward-it/relay/update-token ]]; then
+    install -o forward-it -g forward-it -m 0600 /var/lib/forward-it/relay/update-token "$staged/update-token"
+  fi
+  chown forward-it:forward-it "$staged"
 fi
-chown forward-it:forward-it "$staged"
+backup_bins="$(mktemp -d /opt/forward-it/.backup.XXXXXX)"
+for binary in forwarditd frps; do
+  if [[ -f "/opt/forward-it/$binary" ]]; then
+    cp -p "/opt/forward-it/$binary" "$backup_bins/$binary"
+  fi
+done
+if [[ -f /etc/systemd/system/forward-it-relay.service ]]; then
+  cp -p /etc/systemd/system/forward-it-relay.service "$backup_bins/forward-it-relay.service"
+fi
 if systemctl is-active --quiet forward-it-relay; then
   was_running=true
   systemctl stop forward-it-relay
 fi
+bins_swapped=true
 for binary in forwarditd frps; do
   install -m 0755 "$payload/$binary" "/opt/forward-it/$binary.new"
   mv -f "/opt/forward-it/$binary.new" "/opt/forward-it/$binary"
 done
 install -m 0644 "$payload/forward-it-relay.service" /etc/systemd/system/forward-it-relay.service
-if [[ -d /var/lib/forward-it/relay ]]; then
-  previous="$(mktemp -d /var/lib/forward-it/relay.previous.XXXXXX)"
-  rmdir "$previous"
-  mv /var/lib/forward-it/relay "$previous"
+if [[ "$upgrade" != true ]]; then
+  if [[ -d /var/lib/forward-it/relay ]]; then
+    previous="$(mktemp -d /var/lib/forward-it/relay.previous.XXXXXX)"
+    rmdir "$previous"
+    mv /var/lib/forward-it/relay "$previous"
+  fi
+  swapped=true
+  mv "$staged" /var/lib/forward-it/relay
 fi
-swapped=true
-mv "$staged" /var/lib/forward-it/relay
+if [[ "$auto_update" == true ]]; then
+  cat > "$scratch/relay-update.service" <<'UNIT'
+[Unit]
+Description=Update Forward It relay
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/forward-it/forwarditd update apply --component relay
+TimeoutStartSec=5min
+PrivateTmp=yes
+UNIT
+  cat > "$scratch/relay-update.timer" <<'UNIT'
+[Unit]
+Description=Check for Forward It relay updates daily
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=24h
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+  install -m 0644 "$scratch/relay-update.service" /etc/systemd/system/forward-it-relay-update.service
+  install -m 0644 "$scratch/relay-update.timer" /etc/systemd/system/forward-it-relay-update.timer
+fi
 systemctl daemon-reload
 systemctl enable forward-it-relay
+if [[ "$auto_update" == true ]]; then
+  systemctl enable --now forward-it-relay-update.timer
+fi
 systemctl restart forward-it-relay
 systemctl is-active --quiet forward-it-relay
-echo 'Installed and started forward-it-relay.'
-echo 'Open the configured tunnel TCP port and public forwarding ports in the VPS and provider firewalls.'
-if [[ -f /var/lib/forward-it/relay/pairing.json ]]; then
-  echo 'Private pairing file: /var/lib/forward-it/relay/pairing.json'
+if [[ "$upgrade" == true ]]; then
+  echo 'Upgraded and restarted forward-it-relay (existing keys and pairing preserved).'
+else
+  echo 'Installed and started forward-it-relay.'
+  echo 'Open the configured tunnel TCP port and public forwarding ports in the VPS and provider firewalls.'
+  if [[ -f /var/lib/forward-it/relay/pairing.json ]]; then
+    echo 'Private pairing file: /var/lib/forward-it/relay/pairing.json'
+  fi
 fi
