@@ -174,12 +174,12 @@ impl Desktop {
         heading(
             ui,
             "Overview",
-            "Background service and relay status for this machine.",
+            "The agent starts at sign-in and keeps forwarding when you close the app.",
         );
         if self.agent.is_none() {
             card().show(ui, |ui| {
                 ui.heading("Connect this machine to your relay");
-                ui.label("Import pairing.json from the relay export to configure this machine’s background service.");
+                ui.label("Set up a Linux VPS over SSH, or import pairing.json from an existing relay.");
                 ui.add_space(8.0);
                 if ui.add_enabled(self.busy.is_none(), primary("Import pairing file…")).clicked()
                     && let Some(file) = rfd::FileDialog::new()
@@ -188,7 +188,7 @@ impl Desktop {
                     self.submit(Job::Pair(file), "Pairing this machine…");
                 }
                 ui.add_space(8.0);
-                if ui.link("Set up a relay first").clicked() {
+                if ui.link("Set up a relay over SSH").clicked() {
                     self.page = Page::Relay;
                 }
                 ui.hyperlink_to("VPS installation guide", "https://forward-it.hackthe.world/setup/");

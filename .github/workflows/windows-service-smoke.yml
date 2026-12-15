@@ -23,4 +23,4 @@ jobs:
           path: package
           github-token: ${{ github.token }}
           run-id: ${{ inputs.package_run }}
-      - run: ./tests/windows-service.ps1 -Installer package/Forward-It-Windows-x64.exe
+      - run: ./tests/windows-standard-user.ps1 -Installer package/Forward-It-Windows-x64.exe

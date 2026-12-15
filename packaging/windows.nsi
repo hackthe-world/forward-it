@@ -3,10 +3,9 @@ Unicode true
 
 Name "Forward It"
 OutFile "${OUTPUT}"
-InstallDir "$PROGRAMFILES64\Forward It"
-InstallDirRegKey HKLM "Software\Forward It" "Directory"
-RequestExecutionLevel admin
-!insertmacro MUI_PAGE_DIRECTORY
+InstallDir "$LOCALAPPDATA\Programs\Forward It"
+InstallDirRegKey HKCU "Software\Forward It" "Directory"
+RequestExecutionLevel user
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -14,7 +13,11 @@ RequestExecutionLevel admin
 
 Section "Install"
   SetRegView 64
-  SetShellVarContext all
+  SetShellVarContext current
+  ReadRegStr $1 HKLM "Software\Forward It" "Directory"
+  StrCmp $1 "" +3
+  MessageBox MB_OK|MB_ICONSTOP "Uninstall the previous all-users version of Forward It in Windows Settings first. This requires admin approval once. Your pairing and forwards will be preserved." /SD IDOK
+  Abort
   IfFileExists "$INSTDIR\forwarditd.exe" 0 copyFiles
   ExecWait '"$INSTDIR\forwarditd.exe" agent service-suspend' $0
   StrCmp $0 0 copyFiles
@@ -29,12 +32,12 @@ copyFiles:
   File /r "${PAYLOAD}\relay-payload"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Forward It.lnk" "$INSTDIR\Forward It.exe"
-  WriteRegStr HKLM "Software\Forward It" "Directory" "$INSTDIR"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "DisplayName" "Forward It"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "DisplayVersion" "0.4.1"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "UninstallString" '"$INSTDIR\Uninstall.exe"'
-  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "NoModify" 1
-  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "NoRepair" 1
+  WriteRegStr HKCU "Software\Forward It" "Directory" "$INSTDIR"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "DisplayName" "Forward It"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "DisplayVersion" "0.4.2"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "NoModify" 1
+  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt" "NoRepair" 1
   ExecWait '"$INSTDIR\forwarditd.exe" agent service-resume' $0
   StrCmp $0 0 +2
   DetailPrint "Open Forward It to restart the service."
@@ -42,7 +45,7 @@ SectionEnd
 
 Section "Uninstall"
   SetRegView 64
-  SetShellVarContext all
+  SetShellVarContext current
   ExecWait '"$INSTDIR\forwarditd.exe" agent service-uninstall' $0
   StrCmp $0 0 +2
   Abort "Forward It could not stop and remove its service."
@@ -55,6 +58,6 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\relay-payload"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
-  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt"
-  DeleteRegKey HKLM "Software\Forward It"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ForwardIt"
+  DeleteRegKey HKCU "Software\Forward It"
 SectionEnd

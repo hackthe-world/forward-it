@@ -13,243 +13,159 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/svc"
-	"golang.org/x/sys/windows/svc/mgr"
+	"golang.org/x/sys/windows/registry"
 )
 
-const serviceName = "ForwardItAgent"
+const startupKey = `Software\Microsoft\Windows\CurrentVersion\Run`
+const startupName = "Forward It"
 
+// The user session owns both the agent and its sign-in entry. A session-local
+// event stops only this user's agent, without opening another network listener.
 func platformService(args []string) (bool, error) {
 	if len(args) < 2 || args[0] != "agent" || !strings.HasPrefix(args[1], "service-") {
 		return false, nil
 	}
+	root, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
+	if err != nil {
+		return true, err
+	}
+	dir := filepath.Join(root, "forward-it", "agent")
 	flags := flag.NewFlagSet(args[1], flag.ContinueOnError)
-	dir := flags.String("dir", "", "agent state directory")
+	requested := flags.String("dir", dir, "agent state directory")
 	if err := flags.Parse(args[2:]); err != nil {
+		return true, err
+	}
+	if flags.NArg() != 0 || !strings.EqualFold(filepath.Clean(*requested), dir) {
+		return true, errors.New("expected the current Windows user's Forward It state directory")
+	}
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return true, err
+	}
+	event, err := windows.UTF16PtrFromString(`Local\ForwardItStop-` + user.User.Sid.String())
+	if err != nil {
 		return true, err
 	}
 	switch args[1] {
 	case "service-run":
-		logFile, err := os.OpenFile(filepath.Join(*dir, "service.log"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
-		if err != nil {
+		return true, withStateLock(dir, func() error { return runSession(dir, event) })
+	case "service-stop", "service-suspend":
+		return true, stopSession(event)
+	case "service-uninstall":
+		if err := stopSession(event); err != nil {
 			return true, err
 		}
-		defer logFile.Close()
-		log.SetOutput(logFile)
-		return true, svc.Run(serviceName, agentService{*dir})
-	case "service-install", "service-stop", "service-resume", "service-suspend", "service-uninstall":
-		return true, manageService(args[1], *dir)
+		key, err := registry.OpenKey(registry.CURRENT_USER, startupKey, registry.SET_VALUE)
+		if err == nil {
+			defer key.Close()
+			err = key.DeleteValue(startupName)
+		}
+		if errors.Is(err, registry.ErrNotExist) {
+			return true, nil
+		}
+		return true, err
+	case "service-install", "service-resume":
+		return true, startSession(dir, args[1] == "service-resume")
 	default:
-		return true, errors.New("unknown Windows service action")
+		return true, errors.New("unknown Windows agent action")
 	}
 }
 
-type agentService struct{ dir string }
+func startSession(dir string, resume bool) error {
+	key, _, err := registry.CreateKey(registry.CURRENT_USER, startupKey, registry.QUERY_VALUE|registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer key.Close()
+	if resume {
+		// A fresh install must wait for pairing. Preserve a removed startup entry.
+		if _, _, err := key.GetStringValue(startupName); err != nil {
+			if errors.Is(err, registry.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, agentFile)); err != nil {
+		return err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(exe, "agent", "service-run")
+	cmd.Dir = dir
+	// Do not inherit the desktop helper's pipes. The session outlives its UI.
+	if err := key.SetStringValue(startupName, windows.ComposeCommandLine(cmd.Args)); err != nil {
+		return fmt.Errorf("enable Forward It at sign-in: %w", err)
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	defer cmd.Process.Release()
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(filepath.Join(dir, controlFile)); err == nil {
+			return nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return errors.New("Forward It could not start. Check service.log in the agent directory")
+}
 
-func (s agentService) Execute(_ []string, requests <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
-	status <- svc.Status{State: svc.StartPending, WaitHint: 5000}
+func runSession(dir string, event *uint16) error {
+	stop, err := windows.CreateEvent(nil, 1, 0, event)
+	if err != nil {
+		if stop != 0 {
+			windows.CloseHandle(stop)
+		}
+		return err
+	}
+	defer windows.CloseHandle(stop)
+	file, err := os.OpenFile(filepath.Join(dir, "service.log"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	log.SetOutput(file)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- withStateLock(s.dir, func() error { return runAgent(ctx, s.dir) }) }()
-	current := svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
-	status <- current
+	go func() { done <- runAgent(ctx, dir) }()
 	for {
 		select {
 		case err := <-done:
 			if err != nil {
 				log.Print(err)
-				return false, uint32(windows.ERROR_GEN_FAILURE)
-			}
-			return false, 0
-		case req := <-requests:
-			switch req.Cmd {
-			case svc.Interrogate:
-				status <- current
-			case svc.Stop, svc.Shutdown:
-				status <- svc.Status{State: svc.StopPending, WaitHint: 5000}
-				cancel()
-				<-done
-				return false, 0
-			}
-		}
-	}
-}
-
-func manageService(action, dir string) error {
-	manager, err := mgr.Connect()
-	if err != nil {
-		return err
-	}
-	defer manager.Disconnect()
-
-	service, err := manager.OpenService(serviceName)
-	missing := errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST)
-	if missing && action != "service-install" {
-		return nil
-	}
-	var installed bool
-	if missing {
-		if err := checkAgentDirectory(dir); err != nil {
-			return err
-		}
-		path, pathErr := os.Executable()
-		if pathErr != nil {
-			return pathErr
-		}
-		service, err = manager.CreateService(serviceName, path, mgr.Config{
-			DisplayName:      "Forward It Agent",
-			Description:      "Maintains the outbound Forward It connection and local forwards.",
-			ServiceStartName: `NT AUTHORITY\LocalService`,
-			StartType:        mgr.StartAutomatic,
-			SidType:          windows.SERVICE_SID_TYPE_UNRESTRICTED,
-		}, "agent", "service-run", "--dir", dir)
-		installed = err == nil
-	}
-	if err != nil {
-		return err
-	}
-	defer service.Close()
-
-	switch action {
-	case "service-install":
-		if err := checkAgentDirectory(dir); err != nil {
-			return err
-		}
-		if err := verifyOperator(service, dir); err != nil {
-			return err
-		}
-		if err := grantServiceAccess(dir); err != nil {
-			if installed {
-				err = errors.Join(err, service.Delete())
 			}
 			return err
+		default:
 		}
-		if err := service.SetRecoveryActions([]mgr.RecoveryAction{{Type: mgr.ServiceRestart, Delay: 3 * time.Second}}, 300); err != nil {
-			if installed {
-				err = errors.Join(err, service.Delete())
-			}
-			return fmt.Errorf("configure Windows service recovery: %w", err)
-		}
-		if err := startService(service); err != nil {
-			return fmt.Errorf("start Windows service: %w", err)
-		}
-	case "service-stop":
-		if err := verifyOperator(service, dir); err != nil {
-			return err
-		}
-		return stopService(service)
-	case "service-resume":
-		return startService(service)
-	case "service-suspend", "service-uninstall":
-		if err := stopService(service); err != nil {
-			return err
-		}
-		if action == "service-uninstall" {
-			return service.Delete()
-		}
-	}
-	return nil
-}
-
-func checkAgentDirectory(dir string) error {
-	if !filepath.IsAbs(dir) {
-		return errors.New("the agent state directory must be an absolute path")
-	}
-	path, err := filepath.EvalSymlinks(dir)
-	if err != nil {
-		return err
-	}
-	if !strings.EqualFold(filepath.Clean(dir), filepath.Clean(path)) {
-		return errors.New("agent state must be stored in a regular directory")
-	}
-	return nil
-}
-
-func verifyOperator(service *mgr.Service, dir string) error {
-	cfg, err := service.Config()
-	if err != nil {
-		return err
-	}
-	args, err := windows.DecomposeCommandLine(cfg.BinaryPathName)
-	if err != nil {
-		return err
-	}
-	if len(args) != 5 || args[3] != "--dir" || !strings.EqualFold(filepath.Clean(args[4]), filepath.Clean(dir)) {
-		return errors.New("the Windows Forward It service is already paired with a different operator")
-	}
-	return nil
-}
-
-func grantServiceAccess(dir string) error {
-	sid, _, _, err := windows.LookupSID("", `NT SERVICE\`+serviceName)
-	if err != nil {
-		return err
-	}
-	systemDir, err := windows.GetSystemDirectory()
-	if err != nil {
-		return err
-	}
-	grant := func(path, rights string) error {
-		output, err := exec.Command(filepath.Join(systemDir, "icacls.exe"), path, "/grant", "*"+sid.String()+":"+rights).CombinedOutput()
-		if err != nil {
-			return fmt.Errorf("grant service access: %w: %s", err, strings.TrimSpace(string(output)))
-		}
-		return nil
-	}
-	if err := grant(dir, "(OI)(CI)M"); err != nil {
-		return err
-	}
-	for _, name := range []string{agentFile, forwardsFile, certFile, ".lock", "service.log", engineFile, controlFile} {
-		path := filepath.Join(dir, name)
-		info, err := os.Lstat(path)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("%s must be a regular file", name)
-		}
-		if err := grant(path, "M"); err != nil {
+		result, err := windows.WaitForSingleObject(stop, 200)
+		if err != nil || result == windows.WAIT_OBJECT_0 {
+			cancel()
+			<-done
 			return err
 		}
 	}
-	return nil
 }
 
-func startService(service *mgr.Service) error {
-	err := service.Start()
-	if errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
-		return nil
-	}
-	return err
-}
-
-func stopService(service *mgr.Service) error {
-	_, err := service.Control(svc.Stop)
-	if errors.Is(err, windows.ERROR_SERVICE_NOT_ACTIVE) {
-		return nil
-	}
-	if err != nil && !errors.Is(err, windows.ERROR_SERVICE_CANNOT_ACCEPT_CTRL) {
-		return err
-	}
-	until := time.Now().Add(20 * time.Second)
-	for time.Now().Before(until) {
-		status, err := service.Query()
-		if err != nil {
-			return err
-		}
-		if status.State == svc.Stopped {
+func stopSession(event *uint16) error {
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		handle, err := windows.OpenEvent(windows.EVENT_MODIFY_STATE, false, event)
+		if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
 			return nil
 		}
-		if status.State == svc.Running {
-			if _, err := service.Control(svc.Stop); err != nil {
-				return err
-			}
+		if err != nil {
+			return err
 		}
-		time.Sleep(200 * time.Millisecond)
+		err = windows.SetEvent(handle)
+		windows.CloseHandle(handle)
+		if err != nil {
+			return err
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
-	return errors.New("Windows timed out stopping Forward It")
+	return errors.New("timed out waiting for the Forward It agent to stop")
 }
