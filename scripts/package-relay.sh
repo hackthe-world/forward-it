@@ -53,7 +53,7 @@ mkdir -p "$(dirname -- "$output")"
 {
   cat "$root/packaging/install-relay.sh"
   printf '\n__FORWARD_IT_RELAY_PAYLOAD__\n'
-  tar -C "$stage" -cf - amd64 arm64 | gzip -n | base64
+  tar --owner=0 --group=0 --numeric-owner -C "$stage" -cf - amd64 arm64 | gzip -n | base64
 } > "$output.new"
 chmod 0755 "$output.new"
 mv -f "$output.new" "$output"
