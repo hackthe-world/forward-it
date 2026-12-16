@@ -133,6 +133,15 @@ pre [data-v], .d-fields [data-v], .d-fields code[data-v] { color: var(--accent);
 .d-share .d-copy { margin-left: auto; }
 
 /* Downloads */
+.d-dl-tabs { margin-top: var(--s-6); }
+.d-toggle { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; margin-bottom: var(--s-5); background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--r); }
+.d-toggle button { min-width: 7.5rem; min-height: 2.5rem; padding: .45rem 1.25rem; background: transparent; border: 0; border-radius: calc(var(--r) - 2px); color: var(--muted); font: 600 .94rem/1 var(--sans); cursor: pointer; transition: background-color .15s ease, color .15s ease; }
+.d-toggle button:hover { color: var(--strong); }
+.d-toggle button[aria-selected="true"] { background: var(--p-action); color: var(--p-action-ink); }
+.d-toggle button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.d-dl-tabs .d-panel { padding-top: 0; }
+.d-dl-tabs .d-panel-title { font-size: 1.25rem; margin-bottom: var(--s-4); }
+.d-dl-cmd { max-width: 72ch; }
 .d-dl-table { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--ground); }
 .d-dl-row { display: grid; grid-template-columns: 11rem minmax(0, 1.1fr) minmax(0, 1.3fr); gap: 1.25rem; padding: 1rem 1.25rem; font-size: .92rem; }
 .d-dl-row + .d-dl-row { border-top: 1px solid var(--line); }

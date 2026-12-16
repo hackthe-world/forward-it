@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -133,6 +134,13 @@ func platformApplyUpdate(ctx context.Context, component, mode, artifactPath stri
 	case "relay":
 		if !isElevated() {
 			return errors.New("relay server updates must run as root")
+		}
+		if strings.HasSuffix(artifactPath, ".sh") {
+			cmd := exec.CommandContext(ctx, "bash", artifactPath, "--upgrade")
+			if out, err := cmd.CombinedOutput(); err != nil {
+				return fmt.Errorf("run relay updater: %w: %s", err, string(out))
+			}
+			return nil
 		}
 		tmp, err := os.MkdirTemp("", "forward-it-relay-update-*")
 		if err != nil {

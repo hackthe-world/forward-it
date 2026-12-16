@@ -178,6 +178,16 @@ for (const tabs of document.querySelectorAll<HTMLElement>("[data-tabs]")) {
     }
     if (focus) target.focus();
   };
+  const matchHash = (): HTMLButtonElement | undefined => {
+    const hash = window.location.hash.slice(1).toLowerCase();
+    if (!hash) return undefined;
+    for (const button of buttons) {
+      if (button.dataset.hash === hash || (hash === "relay" && button.dataset.hash === "server")) return button;
+      const panel = document.getElementById(button.getAttribute("aria-controls") ?? "");
+      if (panel && (panel.id.toLowerCase() === hash || panel.querySelector(`#${CSS.escape(hash)}`))) return button;
+    }
+    return undefined;
+  };
   buttons.forEach((button, index) => {
     button.addEventListener("click", () => select(button));
     button.addEventListener("keydown", (event) => {
@@ -187,7 +197,11 @@ for (const tabs of document.querySelectorAll<HTMLElement>("[data-tabs]")) {
       select(buttons[(index + step + buttons.length) % buttons.length], true);
     });
   });
-  select(buttons[0]);
+  window.addEventListener("hashchange", () => {
+    const matched = matchHash();
+    if (matched) select(matched);
+  });
+  select(matchHash() ?? buttons[0]);
 }
 
 // Copy buttons

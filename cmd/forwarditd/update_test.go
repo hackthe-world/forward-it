@@ -206,3 +206,18 @@ func TestUpdateCheckDownloadVerifyAndRedirectTokenStripping(t *testing.T) {
 		t.Fatalf("expected SHA-256 mismatch error, got: %v", err)
 	}
 }
+
+func TestExpectedAssetNamesSeparateClientAndServer(t *testing.T) {
+	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
+		t.Skip("unsupported arch")
+	}
+	if got, err := expectedAssetName("relay", "relay", "0.5.2"); err != nil || got != "Forward-It-Relay-Linux.sh" {
+		t.Fatalf("unexpected relay asset: %q (%v)", got, err)
+	}
+	if got, err := expectedAssetName("headless", "headless", "0.5.2"); err != nil || got != "Forward-It-Headless-Linux.sh" {
+		t.Fatalf("unexpected headless asset: %q (%v)", got, err)
+	}
+	if got, err := expectedAssetName("desktop", "linux-user", "0.5.2"); err != nil || got != fmt.Sprintf("forward-it-linux-%s.tar.gz", runtime.GOARCH) {
+		t.Fatalf("unexpected linux-user asset: %q (%v)", got, err)
+	}
+}
