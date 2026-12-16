@@ -227,7 +227,12 @@ func expectedAssetName(component, mode, latestVersion string) (string, error) {
 			return "", fmt.Errorf("unsupported Linux architecture %q", arch)
 		}
 		return "Forward-It-Headless-Linux.sh", nil
-	case "relay", "linux-user":
+	case "relay":
+		if arch != "amd64" && arch != "arm64" {
+			return "", fmt.Errorf("unsupported Linux architecture %q", arch)
+		}
+		return "Forward-It-Relay-Linux.sh", nil
+	case "linux-user":
 		if arch != "amd64" && arch != "arm64" {
 			return "", fmt.Errorf("unsupported Linux architecture %q", arch)
 		}

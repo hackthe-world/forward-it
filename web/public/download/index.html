@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Download Forward It 0.5.1 for Windows and Linux</title>
-<meta name="description" content="Download Forward It 0.5.1: the Windows installer, Linux .deb packages and archives for x86_64 and ARM64, with SHA-256 checksums.">
+<title>Download Forward It 0.5.2 for Windows and Linux</title>
+<meta name="description" content="Download Forward It 0.5.2 clients for Windows and Linux (desktop and headless) and the standalone Linux VPS relay server installer, with SHA-256 checksums.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Download Forward It 0.5.1 for Windows and Linux">
-<meta property="og:description" content="Download Forward It 0.5.1: the Windows installer, Linux .deb packages and archives for x86_64 and ARM64, with SHA-256 checksums.">
+<meta property="og:title" content="Download Forward It 0.5.2 for Windows and Linux">
+<meta property="og:description" content="Download Forward It 0.5.2 clients for Windows and Linux (desktop and headless) and the standalone Linux VPS relay server installer, with SHA-256 checksums.">
 <meta property="og:image" content="https://forward-it.hackthe.world/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -47,12 +47,19 @@
 <main id="top" class="doc">
   <div class="wrap">
     <header class="d-pagehead">
-      <h1>Download Forward It 0.5.1</h1>
-      <p class="t-lead">Free for Windows 10 and 11 and for Linux on x86_64 and ARM64. The Linux archives also hold the relay for your VPS. Desktop, headless client, and relay installs verify and apply updates automatically from GitHub Releases.</p>
+      <h1>Download Forward It 0.5.2</h1>
+      <p class="t-lead">Free for Windows 10 and 11 and for Linux on x86_64 and ARM64. Desktop, headless client, and relay server installs verify and apply updates automatically from GitHub Releases.</p>
     </header>
 
-        
-        <div class="d-dl-table" role="table" aria-label="Downloads">
+    <div class="d-tabs d-dl-tabs" data-tabs>
+      <div class="d-toggle" role="tablist" aria-label="Download type" data-js>
+        <button type="button" role="tab" id="tab-client" aria-controls="panel-client" aria-selected="true" data-hash="client">Client</button>
+        <button type="button" role="tab" id="tab-server" aria-controls="panel-server" aria-selected="false" tabindex="-1" data-hash="server">Server</button>
+      </div>
+
+      <div class="d-panel" role="tabpanel" id="panel-client" aria-labelledby="tab-client">
+        <h2 class="d-panel-title">Client downloads</h2>
+        <div class="d-dl-table" role="table" aria-label="Client downloads">
           <div class="d-dl-row d-dl-header" role="row">
             <span role="columnheader">System</span><span role="columnheader">File</span><span role="columnheader">Install</span>
           </div>
@@ -68,17 +75,40 @@
           </div>
           <div class="d-dl-row" role="row" id="linux">
             <span role="cell" class="d-dl-os">Linux<small>x86_64</small></span>
-            <span role="cell"><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it_0.5.1_amd64.deb"><code>forward-it_0.5.1_amd64.deb</code></a><small><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it-linux-amd64.tar.gz"><code>forward-it-linux-amd64.tar.gz</code></a></small></span>
-            <span role="cell"><code>sudo apt install ./forward-it_0.5.1_amd64.deb</code><small>The .deb needs glibc 2.39 or later, such as Ubuntu 24.04 or Debian 13. For a user installation on another distribution, extract the archive and run <code>bash install.sh</code> inside its folder.</small></span>
+            <span role="cell"><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it_0.5.2_amd64.deb"><code>forward-it_0.5.2_amd64.deb</code></a><small><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it-linux-amd64.tar.gz"><code>forward-it-linux-amd64.tar.gz</code></a></small></span>
+            <span role="cell"><code>sudo apt install ./forward-it_0.5.2_amd64.deb</code><small>The .deb needs glibc 2.39 or later, such as Ubuntu 24.04 or Debian 13. For a user installation on another distribution, extract the archive and run <code>bash install.sh</code> inside its folder.</small></span>
           </div>
           <div class="d-dl-row" role="row">
             <span role="cell" class="d-dl-os">Linux<small>ARM64</small></span>
-            <span role="cell"><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it_0.5.1_arm64.deb"><code>forward-it_0.5.1_arm64.deb</code></a><small><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it-linux-arm64.tar.gz"><code>forward-it-linux-arm64.tar.gz</code></a></small></span>
-            <span role="cell"><code>sudo apt install ./forward-it_0.5.1_arm64.deb</code><small>For a user installation, extract the archive and run <code>bash install.sh</code>. Both archives require glibc 2.39+, a graphical session, and a systemd user manager.</small></span>
+            <span role="cell"><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it_0.5.2_arm64.deb"><code>forward-it_0.5.2_arm64.deb</code></a><small><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/forward-it-linux-arm64.tar.gz"><code>forward-it-linux-arm64.tar.gz</code></a></small></span>
+            <span role="cell"><code>sudo apt install ./forward-it_0.5.2_arm64.deb</code><small>For a user installation, extract the archive and run <code>bash install.sh</code>. Both archives require glibc 2.39+, a graphical session, and a systemd user manager.</small></span>
           </div>
         </div>
-        <p class="d-dl-note">The Linux archives include <code>install.sh</code> and <code>uninstall.sh</code> for the desktop, plus <code>install-relay.sh</code> for the VPS. The relay installer uses <code>forwarditd</code>, <code>frps</code> and <code>forward-it-relay.service</code>. Copy the archive matching your VPS’s CPU to the VPS and follow the <a href="/setup/">script installation guide</a>. Not sure which? Run <code>uname -m</code>. <code>x86_64</code> means amd64, <code>aarch64</code> means arm64.</p>
-        <a class="d-btn d-btn-primary" href="https://github.com/hackthe-world/forward-it/releases/latest">All files on GitHub Releases</a>
+        <p class="d-dl-note">The desktop archives include <code>install.sh</code> and <code>uninstall.sh</code> for per-user Linux installs. Not sure which CPU your machine uses? Run <code>uname -m</code>: <code>x86_64</code> means amd64, <code>aarch64</code> means arm64.</p>
+      </div>
+
+      <div class="d-panel" role="tabpanel" id="panel-server" aria-labelledby="tab-server">
+        <h2 class="d-panel-title">Server (Relay) downloads</h2>
+        <div class="d-dl-table" role="table" aria-label="Server downloads">
+          <div class="d-dl-row d-dl-header" role="row">
+            <span role="columnheader">System</span><span role="columnheader">File</span><span role="columnheader">Install</span>
+          </div>
+          <div class="d-dl-row" role="row" id="server">
+            <span role="cell" class="d-dl-os">Linux VPS relay<small>x86_64 + ARM64 · one installer</small></span>
+            <span role="cell"><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/Forward-It-Relay-Linux.sh"><code>Forward-It-Relay-Linux.sh</code></a></span>
+            <span role="cell"><code>sudo bash Forward-It-Relay-Linux.sh --host relay.example.com --tunnel-port 7000 --ports 20000-20100</code><small>Standalone static relay installer for dual-stack (IPv4 + IPv6) Linux servers with systemd. Installs <code>/opt/forward-it</code>, starts <code>forward-it-relay</code>, and enables daily verified updates. Pass <code>--config ./forward-it-relay</code> for exported files or <code>--upgrade</code> to update binaries in place.</small></span>
+          </div>
+        </div>
+        <div class="d-cmd d-dl-cmd">
+          <div class="d-cmd-head"><span>Download and install on your Linux VPS</span><button type="button" class="d-copy" data-copy hidden>Copy</button></div>
+<pre><code>curl -fsSLO https://github.com/hackthe-world/forward-it/releases/latest/download/Forward-It-Relay-Linux.sh
+sudo bash Forward-It-Relay-Linux.sh --host relay.example.com --tunnel-port 7000 --ports 20000-20100</code></pre>
+        </div>
+        <p class="d-dl-note">You can also install and pair a relay directly from the desktop app’s <strong>Relay setup</strong> tab over SSH without downloading files manually. Follow the <a href="/setup/">setup guide</a> for firewall and pairing steps.</p>
+      </div>
+    </div>
+
+    <a class="d-btn d-btn-primary" href="https://github.com/hackthe-world/forward-it/releases/latest">All files on GitHub Releases</a>
       
     <section class="d-verify" aria-labelledby="verify-title">
       <h2 id="verify-title">Check a download</h2>

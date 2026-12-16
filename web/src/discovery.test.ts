@@ -36,6 +36,7 @@ test("every page has canonical HTML, a stable Markdown URL and a negotiable vari
     expect(body).not.toMatch(/<script|data-v=|ui-win__/);
   }
   expect(full).toContain("sudo bash Forward-It-Headless-Linux.sh");
+  expect(full).toContain("sudo bash Forward-It-Relay-Linux.sh");
   expect(full).toContain("X25519MLKEM768");
   expect(full).toContain("sudo bash forward-it-linux-amd64/install-relay.sh");
   for (const accept of ["*/*", "text/html,text/markdown;q=0.1", "text/markdown;q=0", "text/markdownx"]) {

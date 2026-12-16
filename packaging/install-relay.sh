@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
+# Forward It relay server installer. The standalone release .sh includes both Linux CPU payloads.
+# frps: frp 0.72.0 with mandatory hybrid ML-KEM TLS; see bundled LICENSE-frp.
 set -euo pipefail
 
-payload="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+payload="$script_dir"
 configuration=""
 relay_host=""
 tunnel=7000
@@ -9,9 +12,9 @@ ports=20000-20100
 upgrade=false
 auto_update=true
 usage() {
-  echo 'Usage: sudo bash install-relay.sh --config /path/to/export [--no-auto-update]'
-  echo '   or: sudo bash install-relay.sh --host relay.example.com [--tunnel-port 7000] [--ports 20000-20100] [--no-auto-update]'
-  echo '   or: sudo bash install-relay.sh --upgrade [--no-auto-update]'
+  echo 'Usage: sudo bash Forward-It-Relay-Linux.sh --host relay.example.com [--tunnel-port 7000] [--ports 20000-20100] [--no-auto-update]'
+  echo '   or: sudo bash Forward-It-Relay-Linux.sh --config /path/to/export [--no-auto-update]'
+  echo '   or: sudo bash Forward-It-Relay-Linux.sh --upgrade [--no-auto-update]'
 }
 while (( $# )); do
   case "$1" in
@@ -45,13 +48,32 @@ fi
 for tool in systemctl install getent useradd mktemp; do
   command -v "$tool" >/dev/null || { echo "Missing required tool: $tool" >&2; exit 1; }
 done
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+if [[ ! -x "$payload/forwarditd" || ! -x "$payload/frps" || ! -f "$payload/forward-it-relay.service" ]]; then
+  for tool in tail base64 tar; do
+    command -v "$tool" >/dev/null || { echo "Missing required tool: $tool" >&2; exit 1; }
+  done
+  case "$(uname -m)" in
+    x86_64) arch=amd64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) echo 'Supported CPUs: x86_64 and ARM64.' >&2; exit 1 ;;
+  esac
+  line=0
+  found=false
+  while IFS= read -r text; do
+    (( line += 1 ))
+    if [[ "$text" == '__FORWARD_IT_RELAY_PAYLOAD__' ]]; then found=true; break; fi
+  done < "${BASH_SOURCE[0]}"
+  [[ "$found" == true ]] || { echo 'Run the standalone Forward-It-Relay-Linux.sh release script, or run install-relay.sh from the extracted Linux archive.' >&2; exit 1; }
+  tail -n "+$((line + 1))" -- "${BASH_SOURCE[0]}" | base64 --decode | tar -xz -C "$scratch"
+  payload="$scratch/$arch"
+fi
 for binary in forwarditd frps; do
-  [[ -x "$payload/$binary" ]] || { echo "Run this script from the extracted Linux archive. Missing $binary." >&2; exit 1; }
+  [[ -x "$payload/$binary" ]] || { echo "Missing $binary in relay payload." >&2; exit 1; }
 done
 [[ -f "$payload/forward-it-relay.service" ]] || { echo 'Missing relay service unit.' >&2; exit 1; }
 systemctl show-environment >/dev/null
-scratch="$(mktemp -d)"
-trap 'rm -rf "$scratch"' EXIT
 if [[ "$upgrade" == true ]]; then
   [[ -f /var/lib/forward-it/relay/frps.json ]] || { echo 'No existing relay configuration found in /var/lib/forward-it/relay.' >&2; exit 1; }
   "$payload/forwarditd" relay check --dir /var/lib/forward-it/relay
@@ -190,3 +212,4 @@ else
     echo 'Private pairing file: /var/lib/forward-it/relay/pairing.json'
   fi
 fi
+exit 0

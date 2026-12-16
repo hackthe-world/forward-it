@@ -31,7 +31,7 @@ jobs:
           git diff --exit-code "$source" HEAD -- cmd desktop go.mod go.sum \
             packaging/frp-pq.patch packaging/install-relay.sh packaging/forward-it-relay.service \
             packaging/install.sh packaging/uninstall.sh packaging/space.inds.ForwardIt.desktop \
-            scripts/build-frp.sh scripts/build-frp.ps1 scripts/package.sh scripts/package-windows.ps1 packaging/windows.nsi
+            scripts/build-frp.sh scripts/build-frp.ps1 scripts/package.sh scripts/package-relay.sh scripts/package-windows.ps1 packaging/windows.nsi
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -40,10 +40,15 @@ jobs:
           merge-multiple: true
           path: checked
       - run: python3 scripts/package-headless.py --archives checked --output dist/Forward-It-Headless-Linux.sh
+      - run: bash scripts/package-relay.sh --archives checked --output dist/Forward-It-Relay-Linux.sh
       - uses: actions/upload-artifact@v4
         with:
           name: forward-it-headless-linux
           path: dist/Forward-It-Headless-Linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forward-it-relay-linux
+          path: dist/Forward-It-Relay-Linux.sh
 
   test:
     needs: bundle
@@ -68,6 +73,10 @@ jobs:
         with:
           name: forward-it-headless-linux
           path: bundle
+      - uses: actions/download-artifact@v4
+        with:
+          name: forward-it-relay-linux
+          path: bundle-relay
       - name: Verify the standalone client with the real daemon
         run: |
           mkdir -p "$RUNNER_TEMP/headless-native"
@@ -75,6 +84,8 @@ jobs:
           sudo bash tests/headless-install.sh \
             "$RUNNER_TEMP/headless-native/forward-it-linux-${{ matrix.arch }}" \
             bundle/Forward-It-Headless-Linux.sh
+      - name: Verify the standalone relay server installer
+        run: sudo bash tests/relay-install.sh bundle-relay/Forward-It-Relay-Linux.sh
 
   release:
     needs: test
@@ -95,7 +106,11 @@ jobs:
         with:
           name: forward-it-headless-linux
           path: release
-      - name: Publish the checked desktop and headless clients
+      - uses: actions/download-artifact@v4
+        with:
+          name: forward-it-relay-linux
+          path: release
+      - name: Publish the checked client and server releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
