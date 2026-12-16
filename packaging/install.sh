@@ -23,7 +23,7 @@ for tool in systemctl getconf install od; do
 done
 for executable in forward-it forwarditd frpc; do
   if [[ ! -x "$payload/$executable" ]]; then
-    echo "Missing $executable. Run install.sh from the extracted Forward It archive." >&2
+    echo "Missing $executable. Run install.sh from the Forward-It-Linux.sh installer payload." >&2
     exit 1
   fi
 done
@@ -31,7 +31,7 @@ machine="$(uname -m)"
 binary_machine="$(od -An -tu2 -j18 -N2 "$payload/forward-it" | tr -d ' ')"
 case "$machine/$binary_machine" in
   x86_64/62|aarch64/183) ;;
-  *) echo "Download the archive matching this machine's CPU ($machine)." >&2; exit 1 ;;
+  *) echo "The bundled desktop app does not match this machine's CPU ($machine)." >&2; exit 1 ;;
 esac
 libc="$(getconf GNU_LIBC_VERSION 2>/dev/null || true)"
 version="${libc#glibc }"
@@ -72,7 +72,7 @@ for executable in forward-it forwarditd frpc; do
   mv -f "$install_root/$executable.new" "$install_root/$executable"
 done
 if [[ ! -d "$payload/relay-payload" ]]; then
-  echo 'Missing relay-payload. Extract the complete desktop archive.' >&2
+  echo 'Missing relay-payload. Run the complete Forward-It-Linux.sh installer.' >&2
   exit 1
 fi
 rm -rf "$install_root/relay-payload.new"

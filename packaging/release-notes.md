@@ -1,4 +1,4 @@
-Forward It 0.5.2 separates **Client** and **Server (Relay)** downloads on GitHub Releases and on [forward-it.hackthe.world/download](https://forward-it.hackthe.world/download/), shipping a dedicated standalone `Forward-It-Relay-Linux.sh` server installer for Linux x86_64 and ARM64.
+Forward It 0.5.2 separates **Client** and **Server (Relay)** downloads on GitHub Releases and on [forward-it.hackthe.world/download](https://forward-it.hackthe.world/download/), shipping one universal Linux installer, desktop `.deb` packages, and a standalone Linux relay installer.
 
 ### Client downloads
 
@@ -7,9 +7,9 @@ Install on the Windows or Linux machine (or headless home server) running the se
 | System | File | Notes |
 | --- | --- | --- |
 | Windows 10 / 11 (x64) | [`Forward-It-Windows-x64.exe`](https://github.com/hackthe-world/forward-it/releases/download/v0.5.2/Forward-It-Windows-x64.exe) | Per-user installer (no admin required), auto-updates from GitHub Releases |
-| Headless Linux (x86_64 + ARM64) | [`Forward-It-Headless-Linux.sh`](https://github.com/hackthe-world/forward-it/releases/download/v0.5.2/Forward-It-Headless-Linux.sh) | Standalone static client for home/private servers, no GUI |
-| Linux Desktop (x86_64) | [`forward-it_0.5.2_amd64.deb`](https://github.com/hackthe-world/forward-it/releases/download/v0.5.2/forward-it_0.5.2_amd64.deb) · [`forward-it-linux-amd64.tar.gz`](https://github.com/hackthe-world/forward-it/releases/download/v0.5.2/forward-it-linux-amd64.tar.gz) | Debian/Ubuntu `.deb` or user-account `bash install.sh` archive |
-| Linux Desktop (ARM64) | [`forward-it_0.5.2_arm64.deb`](https://github.com/hackthe-world/forward-it/releases/download/v0.5.2/forward-it_0.5.2_arm64.deb) · [`forward-it-linux-arm64.tar.gz`](https://github.com/hackthe-world/forward-it/releases/download/v0.5.2/forward-it-linux-arm64.tar.gz) | Debian/Ubuntu `.deb` or user-account `bash install.sh` archive |
+| Linux Installer Script (x86_64 + ARM64) | [`Forward-It-Linux.sh`](https://github.com/hackthe-world/forward-it/releases/download/v0.5.2/Forward-It-Linux.sh) | Detects the distribution, CPU and display manager. Installs the desktop app when a display manager is present (`.deb` through apt on Debian/Ubuntu as root, or a per-user install elsewhere) and the headless system service when none is detected. Supports `--desktop`, `--headless`, `--user`, `--uninstall` and headless pairing/mapping options |
+| Linux Desktop App (x86_64) | [`Forward-It-Linux-amd64.deb`](https://github.com/hackthe-world/forward-it/releases/download/v0.5.2/Forward-It-Linux-amd64.deb) | Debian/Ubuntu desktop package; requires glibc 2.39+ |
+| Linux Desktop App (ARM64) | [`Forward-It-Linux-arm64.deb`](https://github.com/hackthe-world/forward-it/releases/download/v0.5.2/Forward-It-Linux-arm64.deb) | Debian/Ubuntu desktop package; requires glibc 2.39+ |
 
 ### Server (Relay) downloads
 
@@ -17,7 +17,7 @@ Install on a dual-stack (IPv4 + IPv6) Linux VPS with systemd. You can also insta
 
 | System | File | Install |
 | --- | --- | --- |
-| Linux VPS Relay (x86_64 + ARM64) | [`Forward-It-Relay-Linux.sh`](https://github.com/hackthe-world/forward-it/releases/download/v0.5.2/Forward-It-Relay-Linux.sh) | `sudo bash Forward-It-Relay-Linux.sh --host relay.example.com --tunnel-port 7000 --ports 20000-20100` |
+| Linux VPS Relay (x86_64 + ARM64) | [`Forward-It-Relay.sh`](https://github.com/hackthe-world/forward-it/releases/download/v0.5.2/Forward-It-Relay.sh) | `sudo bash Forward-It-Relay.sh --host relay.example.com --tunnel-port 7000 --ports 20000-20100` |
 
 Pass `--config /path/to/forward-it-relay` to install exported relay files, or `--upgrade` to update `/opt/forward-it` binaries in place while keeping existing certificates and paired clients.
 
@@ -26,6 +26,8 @@ Pass `--config /path/to/forward-it-relay` to install exported relay files, or `-
 Check any download against [`SHA256SUMS`](https://github.com/hackthe-world/forward-it/releases/download/v0.5.2/SHA256SUMS).
 
 ### What’s new in 0.5.2
-- **Dedicated server release installer**: `Forward-It-Relay-Linux.sh` bundles static x86_64 and ARM64 relay binaries (`frps`, `forwarditd`, and systemd unit) into one standalone `.sh` script without desktop binaries.
-- **Relay auto-updater**: `forwarditd update apply --component relay` now fetches `Forward-It-Relay-Linux.sh` directly while keeping `forward-it-linux-*.tar.gz` backwards-compatible for `v0.5.0`/`v0.5.1` relays.
-- **Shorter terminal SSH command**: Desktop **Relay setup**’s copyable `ssh -t` command now downloads and runs `Forward-It-Relay-Linux.sh` directly.
+- **Universal Linux installer**: `Forward-It-Linux.sh` bundles the x86_64 and ARM64 desktop and headless payloads in one script, detects the distribution and display manager, and installs the matching client. Automated updates reuse the same script.
+- **Desktop `.deb` assets**: `Forward-It-Linux-amd64.deb` and `Forward-It-Linux-arm64.deb` are published directly for Linux Desktop App downloads.
+- **Dedicated relay installer**: `Forward-It-Relay.sh` bundles the x86_64 and ARM64 relay payloads in one script, and Desktop **Relay setup**’s copyable SSH command uses it directly.
+- **Lean release assets**: releases publish exactly the Windows installer, universal Linux installer, both desktop `.deb` packages, the relay installer, and `SHA256SUMS`, with no `.tar.gz` downloads.
+- **Automatic updates**: desktop, headless, `.deb` and relay updaters download the new release assets, verify them against `SHA256SUMS`, and preserve pairing, forwards and settings across updates and uninstalls.

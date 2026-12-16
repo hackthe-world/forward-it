@@ -104,7 +104,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd release
-          sha256sum * > SHA256SUMS
+          rm -f -- *.tar.gz
+          sha256sum *.exe *.deb > SHA256SUMS
           ls -l
           gh release create "$GITHUB_REF_NAME" * \
             --repo "$GITHUB_REPOSITORY" \

@@ -28,7 +28,7 @@ import (
 const (
 	defaultUpdateRepo   = "hackthe-world/forward-it"
 	maxMetadataBytes    = 2 << 20   // 2 MiB
-	maxArtifactBytes    = 256 << 20 // 256 MiB
+	maxArtifactBytes    = 512 << 20 // 512 MiB
 	maxTarEntryBytes    = 128 << 20 // 128 MiB
 	maxTarEntries       = 256
 	checksumsAssetName  = "SHA256SUMS"
@@ -226,22 +226,22 @@ func expectedAssetName(component, mode, latestVersion string) (string, error) {
 		if arch != "amd64" && arch != "arm64" {
 			return "", fmt.Errorf("unsupported Linux architecture %q", arch)
 		}
-		return "Forward-It-Headless-Linux.sh", nil
+		return "Forward-It-Linux.sh", nil
 	case "relay":
 		if arch != "amd64" && arch != "arm64" {
 			return "", fmt.Errorf("unsupported Linux architecture %q", arch)
 		}
-		return "Forward-It-Relay-Linux.sh", nil
+		return "Forward-It-Relay.sh", nil
 	case "linux-user":
 		if arch != "amd64" && arch != "arm64" {
 			return "", fmt.Errorf("unsupported Linux architecture %q", arch)
 		}
-		return fmt.Sprintf("forward-it-linux-%s.tar.gz", arch), nil
+		return "Forward-It-Linux.sh", nil
 	case "linux-deb":
 		if arch != "amd64" && arch != "arm64" {
 			return "", fmt.Errorf("unsupported Linux architecture %q", arch)
 		}
-		return fmt.Sprintf("forward-it_%s_%s.deb", latestVersion, arch), nil
+		return fmt.Sprintf("Forward-It-Linux-%s.deb", arch), nil
 	default:
 		return "", fmt.Errorf("unsupported install mode %q for component %q", mode, component)
 	}

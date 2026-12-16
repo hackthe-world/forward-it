@@ -758,7 +758,7 @@ pub fn terminal_install_command(target: &str, host: &str, tunnel: &str, ports: &
     // Avoid double quotes inside the remote script so both POSIX shells and Windows PowerShell
     // pass the command string verbatim to ssh.
     let remote = format!(
-        "set -eu; f=$(mktemp); trap 'rm -f $f' EXIT; curl -fsSL https://github.com/hackthe-world/forward-it/releases/latest/download/Forward-It-Relay-Linux.sh -o $f; s=; [ $(id -u) = 0 ] || s=sudo; $s bash $f --host {} --tunnel-port {} --ports {}; $s install -m 0600 -o $(id -un) /var/lib/forward-it/relay/pairing.json ~/pairing.json",
+        "set -eu; f=$(mktemp); trap 'rm -f $f' EXIT; curl -fsSL https://github.com/hackthe-world/forward-it/releases/latest/download/Forward-It-Relay.sh -o $f; s=; [ $(id -u) = 0 ] || s=sudo; $s bash $f --host {} --tunnel-port {} --ports {}; $s install -m 0600 -o $(id -un) /var/lib/forward-it/relay/pairing.json ~/pairing.json",
         quote(host),
         quote(tunnel),
         quote(ports)
@@ -935,7 +935,7 @@ mod tests {
         let cmd = terminal_install_command("user@147.5.113.21", "147.5.113.21", "7000", "20000-20100");
         assert!(cmd.starts_with("ssh -t -- "));
         assert!(cmd.contains("user@147.5.113.21"));
-        assert!(cmd.contains("Forward-It-Relay-Linux.sh"));
+        assert!(cmd.contains("Forward-It-Relay.sh"));
         assert!(cmd.contains("147.5.113.21"));
         assert!(cmd.contains("20000-20100"));
         assert!(cmd.contains("~/pairing.json"));

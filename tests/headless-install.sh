@@ -1,15 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 payload="$(realpath "${1:?Pass the extracted Linux package}")"
-installer="$(realpath "${2:?Pass the headless installer}")"
+installer="$(realpath "${2:?Pass the universal Forward-It-Linux.sh installer}")"
 fixture="$(mktemp -d)"
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture"/{bin,opt,varlib,units,client}
-cp "$installer" "$fixture/client/install-agent.sh"
-# A plain source script uses sibling binaries; a release installer extracts its own.
-if ! grep -q '^__FORWARD_IT_HEADLESS_PAYLOAD__$' "$installer"; then
-  cp "$payload/forwarditd" "$payload/frpc" "$payload/LICENSE-frp" "$fixture/client/"
-fi
+install -m 0755 "$installer" "$fixture/client/Forward-It-Linux.sh"
 cp "$payload/forwarditd" "$fixture/forwarditd"
 cp /etc/passwd "$fixture/passwd"
 cp /etc/group "$fixture/group"
@@ -67,8 +63,8 @@ cleanup() {
 }
 trap cleanup EXIT
 "$fixture/forwarditd" relay init --dir "$fixture/relay" --host 127.0.0.1 --ports 20000-20100
-script="$fixture/client/install-agent.sh"
-bash "$script" --pairing "$fixture/relay/pairing.json" --name 'Home "game" server' \
+script="$fixture/client/Forward-It-Linux.sh"
+bash "$script" --headless --pairing "$fixture/relay/pairing.json" --name 'Home "game" server' \
   --both '20000=127.0.0.1:7777' --udp '20001=[::1]:2456'
 state=/var/lib/forward-it-agent/agent
 unit=/etc/systemd/system/forward-it-agent.service
@@ -91,17 +87,17 @@ assert all(r['annotations']['forward-it/application-name']=='Home "game" server'
 PY
 before="$(sha256sum "$state/forwards.json")"
 pid="$(cat "$FORWARD_IT_TEST_PID")"
-if bash "$script" --tcp 9000=127.0.0.1:8080; then echo 'Accepted an invalid relay port' >&2; exit 1; fi
+if bash "$script" --headless --tcp 9000=127.0.0.1:8080; then echo 'Accepted an invalid relay port' >&2; exit 1; fi
 test "$before" = "$(sha256sum "$state/forwards.json")"
 test "$pid" = "$(cat "$FORWARD_IT_TEST_PID")"
-bash "$script"
+bash "$script" --headless
 test "$before" = "$(sha256sum "$state/forwards.json")"
 touch "$FORWARD_IT_TEST_FAIL"
-if bash "$script" --tcp 20002=127.0.0.1:8080; then echo 'Expected restart failure' >&2; exit 1; fi
+if bash "$script" --headless --tcp 20002=127.0.0.1:8080; then echo 'Expected restart failure' >&2; exit 1; fi
 test "$before" = "$(sha256sum "$state/forwards.json")"
 for attempt in {1..30}; do if status > /dev/null 2>&1; then break; fi; sleep 0.2; done
 status >/dev/null
-bash "$script" --uninstall
+bash "$script" --headless --uninstall
 test ! -e "$unit"
 test ! -e /etc/systemd/system/forward-it-agent-update.service
 test ! -e /etc/systemd/system/forward-it-agent-update.timer

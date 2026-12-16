@@ -4,7 +4,7 @@ Forward It exposes a TCP or UDP service through a VPS you control. Your machine 
 
 ## Desktop app
 
-Get the package for your system from the [latest release](https://github.com/hackthe-world/forward-it/releases/latest). Linux builds support x86_64 and ARM64 and require glibc 2.39+, a graphical session, and a systemd user manager. Install a .deb on compatible distributions, or extract the archive and run `bash install.sh` for a user installation on other distributions. The bundled `uninstall.sh` removes that user installation while preserving relay settings and forwards. The Windows x64 installer uses the current user’s LocalAppData folder. For a previous all-users installation, remove that version in Windows Settings first. This one-time removal requires admin approval and preserves the user’s pairing and forwards. After upgrading, select **Start service** in Overview.
+Get the package for your system from the [latest release](https://github.com/hackthe-world/forward-it/releases/latest). Linux builds support x86_64 and ARM64 and require glibc 2.39+, a graphical session, and a systemd user manager. Install `Forward-It-Linux-<arch>.deb` on compatible Debian/Ubuntu distributions, or run `Forward-It-Linux.sh`, which detects the system and installs the desktop app for the current user on other distributions (or with `--user`). The bundled uninstaller removes that user installation while preserving relay settings and forwards. The Windows x64 installer uses the current user’s LocalAppData folder. For a previous all-users installation, remove that version in Windows Settings first. This one-time removal requires admin approval and preserves the user’s pairing and forwards. After upgrading, select **Start service** in Overview.
 
 1. Open **Forward It** from the application menu. It works locally without an account.
 2. Open **Relay setup** and choose **Discover SSH hosts**, or enter `user@hostname`. Check the connection, set the public hostname and ports, review the changes, and select **Install relay and connect this desktop**. Setup installs the relay over SSH and pairs this desktop automatically. Manual file export remains available.
@@ -19,10 +19,10 @@ On Linux the background service is enabled for the user's systemd session. On Wi
 
 Use a public VPS as the relay and install the headless client on the private/home server. The home server makes an outbound connection, so CGNAT and closed router ports do not require publishing the home IP. Other people connect to the VPS's public IPv4/IPv6 endpoints. The VPS operator still sees the tunnel's source address.
 
-Download `Forward-It-Headless-Linux.sh` from the release. This single installer bundles the static `forwarditd` and `frpc` binaries for x86_64 and ARM64. It requires Linux, Bash, systemd and standard system tools, with no GUI or graphical libraries. Copy the relay's private `pairing.json` to the home server, then run:
+Download the universal `Forward-It-Linux.sh` installer from the release. It detects the distribution, CPU and display manager, installing the desktop app when a display manager is present and the headless client when none is detected. The installer bundles the payloads for x86_64 and ARM64. Headless installs require Linux, Bash, systemd and standard system tools, with no GUI or graphical libraries. Copy the relay's private `pairing.json` to the home server, then run:
 
 ```sh
-sudo bash Forward-It-Headless-Linux.sh --pairing ./pairing.json \
+sudo bash Forward-It-Linux.sh --headless --pairing ./pairing.json \
   --name "Home services" \
   --tcp 20000=127.0.0.1:8080 \
   --udp 20001=192.168.1.20:2456 \
@@ -31,9 +31,9 @@ sudo bash Forward-It-Headless-Linux.sh --pairing ./pairing.json \
 
 Repeat `--tcp`, `--udp` or `--both` for each mapping. Public ports must be in the relay's allowed range. A target can be this server's loopback address or another reachable LAN machine. The installer validates the full configuration before changing the service. Supplying mappings replaces this client's saved mappings; `--forwards ./forwards.json` imports a complete configuration instead. Re-running the installer without either preserves the saved mappings and pairing.
 
-The system service runs as `forward-it-agent` and starts at boot. Private state is under `/var/lib/forward-it-agent/agent`, with binaries in `/opt/forward-it-agent`. Use `journalctl -u forward-it-agent` to check relay connectivity and forwarding errors. Run the same installer with `--uninstall` to remove the service and binaries while preserving private settings.
+The system service runs as `forward-it-agent` and starts at boot. Private state is under `/var/lib/forward-it-agent/agent`, with binaries in `/opt/forward-it-agent`. Use `journalctl -u forward-it-agent` to check relay connectivity and forwarding errors. Run the same installer with `--headless --uninstall` to remove the service and binaries while preserving private settings.
 
-The relay and headless client are separate roles. On the VPS use `install-relay.sh`; on the private server use the headless client installer. Keep application authentication enabled on the service you expose, and test through the public endpoint before sharing it.
+The relay and headless client are separate roles. On the VPS use `Forward-It-Relay.sh`; on the private server use `Forward-It-Linux.sh --headless`. Keep application authentication enabled on the service you expose, and test through the public endpoint before sharing it.
 
 ## Automatic relay setup over SSH
 
@@ -47,9 +47,9 @@ The review shows an existing relay and requires separate approval before replaci
 
 ## Linux relay
 
-Extract the Linux archive on the VPS and run `sudo bash install-relay.sh --host YOUR_VPS_HOST --tunnel-port 7000 --ports 20000-20100`. The script creates the service account, installs the binaries and systemd unit, validates the configuration, and starts the relay. Retrieve the private `/var/lib/forward-it/relay/pairing.json` to pair the desktop.
+Download `Forward-It-Relay.sh` on the VPS and run `sudo bash Forward-It-Relay.sh --host YOUR_VPS_HOST --tunnel-port 7000 --ports 20000-20100`. This single installer contains the x86_64 and ARM64 relay binaries, creates the service account, installs the binaries and systemd unit, validates the configuration, and starts the relay. Retrieve the private `/var/lib/forward-it/relay/pairing.json` to pair the desktop.
 
-If you exported relay settings from the desktop, transfer the export folder and run `sudo bash install-relay.sh --config /path/to/forward-it-relay` instead. On a configuration update, the installer stages files and restores the previous relay configuration if startup fails.
+If you exported relay settings from the desktop, transfer the export folder and run `sudo bash Forward-It-Relay.sh --config /path/to/forward-it-relay` instead. On a configuration update, the installer stages files and restores the previous relay configuration if startup fails.
 
 The relay requires working IPv4 and IPv6 sockets. The tunnel and public TCP/UDP listeners always bind to `::`; IPv4-only configurations are rejected. Installation and startup probe both families and stop if either fails. Configure the hostname's DNS A and AAAA records and permit the agent tunnel port plus the public forwarding ports at the VPS firewall. Enable the relay with `systemctl enable --now forward-it-relay`. If you run a service with its own authentication, continue to use it on the public endpoint.
 
@@ -57,22 +57,22 @@ The relay requires working IPv4 and IPv6 sockets. The tunnel and public TCP/UDP 
 
 Forward It checks public GitHub Releases (`hackthe-world/forward-it`) and verifies every download against `SHA256SUMS` before applying an update.
 
-- **Desktop app**: Checks on launch and every 30 minutes (plus a manual **Check for updates** button in **Overview**). When automatic updates are enabled (on by default), Windows per-user and Linux archive installations download, verify, apply, and relaunch into the newer version automatically. Linux archive installs also enable a user timer (`forward-it-desktop-update.timer`). System `.deb` installs verify the package and prompt for `apt` installation.
-- **Headless Linux client**: `Forward-It-Headless-Linux.sh` enables a daily randomized `forward-it-agent-update.timer` running `/opt/forward-it-agent/forwarditd update apply --component headless`. Existing pairing and port mappings are preserved, and binaries plus configuration roll back automatically if startup fails. Pass `--no-auto-update` to skip the timer.
-- **Relay server**: `install-relay.sh` enables a daily randomized `forward-it-relay-update.timer` running `/opt/forward-it/forwarditd update apply --component relay` (`install-relay.sh --upgrade`). TLS certificates, tokens, and client pairings are preserved, with automatic binary rollback if restart fails. You can also upgrade an existing relay’s binaries in place over SSH from **Relay setup** in the desktop app.
+- **Desktop app**: Checks on launch and every 30 minutes (plus a manual **Check for updates** button in **Overview**). When automatic updates are enabled (on by default), Windows per-user and Linux user installations download, verify, apply, and relaunch into the newer version automatically. Linux user installs also enable a user timer (`forward-it-desktop-update.timer`). System `.deb` installs verify the package and prompt for `apt` installation.
+- **Headless Linux client**: `Forward-It-Linux.sh --headless` enables a daily randomized `forward-it-agent-update.timer` running `/opt/forward-it-agent/forwarditd update apply --component headless`. Existing pairing and port mappings are preserved, and binaries plus configuration roll back automatically if startup fails. Pass `--no-auto-update` to skip the timer.
+- **Relay server**: `Forward-It-Relay.sh` enables a daily randomized `forward-it-relay-update.timer` running `/opt/forward-it/forwarditd update apply --component relay` (`Forward-It-Relay.sh --upgrade`). TLS certificates, tokens, and client pairings are preserved, with automatic binary rollback if restart fails. You can also upgrade an existing relay’s binaries in place over SSH from **Relay setup** in the desktop app.
 - **Manual CLI**: Run `forwarditd version`, `forwarditd update check`, or `forwarditd update apply --component desktop|headless|relay`.
 
 ## Build
 
 The GitHub Actions workflow builds the native packages. On Linux, use Go 1.27.5+, Rust 1.95+, curl and archive tools, then run `scripts/package.sh`. On Windows use Go, Rust, PowerShell 7, and NSIS, then run `scripts/package-windows.ps1`.
 
-For a full release, update the version in the Rust manifest and lockfile, the Linux packaging script and the NSIS installer. Push to main and wait for Desktop packages to pass. Run the Release headless client workflow with that run ID to test the standalone installer on both architectures and publish all packages with SHA256SUMS.
+For a full release, update the version in the Rust manifest and lockfile and the NSIS installer. Push to main and wait for Desktop packages to pass. Run the Release Linux installers workflow with that run ID to test the universal installer and standalone relay installer on both architectures and publish all packages with SHA256SUMS.
 
 The desktop controls the agent through a loopback-only HTTPS API with a pinned certificate and a fresh 256-bit control token on each service start. Both live in the private agent state directory. Requests with browser origins, incorrect Host headers or missing credentials are rejected. Previous account-linked configurations migrate on service startup, preserving the relay and all forwarding rules while dropping retired account fields.
 
 The tunnel binaries are built from checksum-pinned frp v0.72.0 source with `packaging/frp-pq.patch`. Both ends require TLS 1.3 and X25519MLKEM768 hybrid key exchange. Classical-only peers fail the handshake. Go 1.27.5 is pinned for tunnel builds. New relay exports use ML-DSA-65 certificates for post-quantum authentication. Existing Ed25519 relay certificates remain usable with enforced hybrid key exchange. Export and deploy a new relay configuration, then re-pair the agents, to replace an existing certificate.
 
-Keep the relay and desktop up to date. Use the app’s SSH setup or run the bundled `install-relay.sh` on the VPS. The app creates the certificate, token, configuration and private pairing data locally, and can install the server and pair this machine in one guided flow. Configure the VPS and provider firewalls as described at https://forward-it.hackthe.world/setup/.
+Keep the relay and desktop up to date. Use the app’s SSH setup or run `Forward-It-Relay.sh` on the VPS. The app creates the certificate, token, configuration and private pairing data locally, and can install the server and pair this machine in one guided flow. Configure the VPS and provider firewalls as described at https://forward-it.hackthe.world/setup/.
 
 ## Website
 

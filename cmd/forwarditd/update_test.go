@@ -43,11 +43,11 @@ func TestSemverParsingAndComparison(t *testing.T) {
 
 func TestParseSHA256SumsAndURLValidation(t *testing.T) {
 	digest := strings.Repeat("a", 64)
-	sums, err := parseSHA256Sums([]byte(fmt.Sprintf("%s  forward-it-linux-amd64.tar.gz\n%s *Forward-It-Windows-x64.exe\n", digest, digest)))
+	sums, err := parseSHA256Sums([]byte(fmt.Sprintf("%s  Forward-It-Linux.sh\n%s *Forward-It-Windows-x64.exe\n", digest, digest)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sums["forward-it-linux-amd64.tar.gz"] != digest || sums["Forward-It-Windows-x64.exe"] != digest {
+	if sums["Forward-It-Linux.sh"] != digest || sums["Forward-It-Windows-x64.exe"] != digest {
 		t.Fatalf("unexpected parsed sums: %#v", sums)
 	}
 	if _, err := parseSHA256Sums([]byte("notahash file.bin\n")); err == nil {
@@ -211,13 +211,16 @@ func TestExpectedAssetNamesSeparateClientAndServer(t *testing.T) {
 	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
 		t.Skip("unsupported arch")
 	}
-	if got, err := expectedAssetName("relay", "relay", "0.5.2"); err != nil || got != "Forward-It-Relay-Linux.sh" {
+	if got, err := expectedAssetName("relay", "relay", "0.5.2"); err != nil || got != "Forward-It-Relay.sh" {
 		t.Fatalf("unexpected relay asset: %q (%v)", got, err)
 	}
-	if got, err := expectedAssetName("headless", "headless", "0.5.2"); err != nil || got != "Forward-It-Headless-Linux.sh" {
+	if got, err := expectedAssetName("headless", "headless", "0.5.2"); err != nil || got != "Forward-It-Linux.sh" {
 		t.Fatalf("unexpected headless asset: %q (%v)", got, err)
 	}
-	if got, err := expectedAssetName("desktop", "linux-user", "0.5.2"); err != nil || got != fmt.Sprintf("forward-it-linux-%s.tar.gz", runtime.GOARCH) {
+	if got, err := expectedAssetName("desktop", "linux-user", "0.5.2"); err != nil || got != "Forward-It-Linux.sh" {
 		t.Fatalf("unexpected linux-user asset: %q (%v)", got, err)
+	}
+	if got, err := expectedAssetName("desktop", "linux-deb", "0.5.2"); err != nil || got != fmt.Sprintf("Forward-It-Linux-%s.deb", runtime.GOARCH) {
+		t.Fatalf("unexpected linux-deb asset: %q (%v)", got, err)
 	}
 }

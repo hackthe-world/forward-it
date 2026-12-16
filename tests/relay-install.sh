@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-payload="$(realpath "${1:?Pass the extracted Linux archive directory or standalone Forward-It-Relay-Linux.sh}")"
+payload="$(realpath "${1:?Pass the extracted Linux archive directory or standalone Forward-It-Relay.sh}")"
 fixture="$(mktemp -d)"
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture"/{bin,opt,varlib,units}
@@ -9,8 +9,8 @@ if [[ -d "$payload" ]]; then
   cp -a "$payload" "$fixture/payload"
   installer="$fixture/payload/install-relay.sh"
 elif [[ -f "$payload" ]]; then
-  install -m 0755 "$payload" "$fixture/Forward-It-Relay-Linux.sh"
-  installer="$fixture/Forward-It-Relay-Linux.sh"
+  install -m 0755 "$payload" "$fixture/Forward-It-Relay.sh"
+  installer="$fixture/Forward-It-Relay.sh"
 else
   echo "Relay installer input not found: $payload" >&2
   exit 1
