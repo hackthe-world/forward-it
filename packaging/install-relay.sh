@@ -66,7 +66,7 @@ if [[ ! -x "$payload/forwarditd" || ! -x "$payload/frps" || ! -f "$payload/forwa
     if [[ "$text" == '__FORWARD_IT_RELAY_PAYLOAD__' ]]; then found=true; break; fi
   done < "${BASH_SOURCE[0]}"
   [[ "$found" == true ]] || { echo 'Run the standalone Forward-It-Relay-Linux.sh release script, or run install-relay.sh from the extracted Linux archive.' >&2; exit 1; }
-  tail -n "+$((line + 1))" -- "${BASH_SOURCE[0]}" | base64 --decode | tar -xz -C "$scratch"
+  tail -n "+$((line + 1))" -- "${BASH_SOURCE[0]}" | base64 --decode | tar --no-same-owner -xz -C "$scratch"
   payload="$scratch/$arch"
 fi
 for binary in forwarditd frps; do
