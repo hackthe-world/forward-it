@@ -134,7 +134,7 @@ pre [data-v], .d-fields [data-v], .d-fields code[data-v] { color: var(--accent);
 
 /* Downloads */
 .d-dl-tabs { margin-top: var(--s-6); }
-.d-toggle { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; margin-bottom: var(--s-5); background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--r); }
+.d-toggle { display: grid; width: fit-content; margin-inline: auto; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; margin-bottom: var(--s-5); background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--r); }
 .d-toggle button { min-width: 7.5rem; min-height: 2.5rem; padding: .45rem 1.25rem; background: transparent; border: 0; border-radius: calc(var(--r) - 2px); color: var(--muted); font: 600 .94rem/1 var(--sans); cursor: pointer; transition: background-color .15s ease, color .15s ease; }
 .d-toggle button:hover { color: var(--strong); }
 .d-toggle button[aria-selected="true"] { background: var(--p-action); color: var(--p-action-ink); }
