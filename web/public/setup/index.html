@@ -103,7 +103,7 @@
         <ol class="d-steps" role="list">
           <li id="step-install" class="d-step">
             <h3><span class="d-n" aria-hidden="true">1</span>Install the app on the machine running your service</h3>
-            <p>Install the <a href="/download/">build for your system</a>. The Windows installer and Linux archive install for your user without admin rights. The Linux .deb uses the system package manager. Open Forward It from the application menu.</p>
+            <p>Install the <a href="/download/">build for your system</a>. The Windows installer installs for your user without admin rights. On Linux, run <code>Forward-It-Linux.sh</code>: it installs the desktop app when a graphical display manager is present (using the system .deb through apt on Debian/Ubuntu as root, or a per-user install elsewhere), and installs the headless client when no display manager is detected. You can also install the Linux Desktop <code>.deb</code> directly with the system package manager. Open Forward It from the application menu.</p>
             <p>Check that your service works locally before going further. For <span data-v="svc">Minecraft Java</span>, connect to <code>127.0.0.1:<span data-v="local">25565</span></code> from the same machine. If that fails, the tunnel won't fix it.</p>
           </li>
 
@@ -111,7 +111,7 @@
             <h3><span class="d-n" aria-hidden="true">2</span>Create the relay on your VPS</h3>
             <p><strong>Automatic setup from the desktop:</strong> open <strong>Relay setup</strong>, choose <strong>Discover SSH hosts</strong> or enter <code>user@hostname</code>, then select <strong>Check connection</strong>. Set the public address and ports, review the installation, and select <strong>Install relay and connect this desktop</strong>. The app uploads the bundled server files, runs <code>install-relay.sh</code>, and pairs this desktop automatically.</p>
             <p>You need OpenSSH with key or agent authentication, and root or passwordless sudo on a Linux server with systemd. Verify a new host’s fingerprint against your provider’s console. An existing relay requires separate approval before its configuration is replaced. Open the firewall ports in step 3 after installation.</p>
-            <p><strong>Manual alternatives:</strong> both options below create relay configuration. The server is installed with <code>install-relay.sh</code>. Download the Linux archive for the VPS’s CPU, <code>forward-it-linux-<span data-v="arch">amd64</span>.tar.gz</code>, on the machine you copy from.</p>
+            <p><strong>Manual alternatives:</strong> both options below create relay configuration. The server is installed with <code>Forward-It-Relay.sh</code>. Download <code>Forward-It-Relay.sh</code> on the machine you copy from. It contains both x86_64 and ARM64 relay binaries.</p>
 
             <div class="d-tabs" data-tabs>
               <div class="d-tablist" role="tablist" aria-label="How to create the relay" data-js>
@@ -130,18 +130,16 @@
                 </dl>
                 <p>Select <strong>Export relay files…</strong> and pick a folder. You get <code>forward-it-relay/</code> with four files. Three go to the VPS. <code>pairing.json</code> stays here and is private, because anyone holding it can register forwards on your relay.</p>
                 <div class="d-cmd">
-                  <div class="d-cmd-head"><span>On this machine, in the folder with the archive and <code>forward-it-relay/</code></span><button type="button" class="d-copy" data-copy hidden>Copy</button></div>
-<pre><code>scp forward-it-linux-<span data-v="arch">amd64</span>.tar.gz <span data-v="user">root</span>@<span data-v="scphost">relay.example.com</span>:
+                  <div class="d-cmd-head"><span>On this machine, in the folder with <code>Forward-It-Relay.sh</code> and <code>forward-it-relay/</code></span><button type="button" class="d-copy" data-copy hidden>Copy</button></div>
+<pre><code>scp Forward-It-Relay.sh <span data-v="user">root</span>@<span data-v="scphost">relay.example.com</span>:
 cd forward-it-relay
 scp frps.json relay.pem relay.key <span data-v="user">root</span>@<span data-v="scphost">relay.example.com</span>:</code></pre>
                 </div>
                 <div class="d-cmd">
                   <div class="d-cmd-head"><span>On the VPS</span><button type="button" class="d-copy" data-copy hidden>Copy</button></div>
-<pre><code>tar -xzf forward-it-linux-<span data-v="arch">amd64</span>.tar.gz
-mkdir -p forward-it-relay
+<pre><code>mkdir -p forward-it-relay
 mv frps.json relay.pem relay.key forward-it-relay/
-sudo bash forward-it-linux-<span data-v="arch">amd64</span>/install-relay.sh \
-  --config "$PWD/forward-it-relay"</code></pre>
+sudo bash Forward-It-Relay.sh --config "$PWD/forward-it-relay"</code></pre>
                 </div>
               </div>
 
@@ -150,12 +148,11 @@ sudo bash forward-it-linux-<span data-v="arch">amd64</span>/install-relay.sh \
                 <p><code>forwarditd relay init</code> generates the certificate, token and <code>pairing.json</code> on the VPS. You then copy <code>pairing.json</code> back to your machine.</p>
                 <div class="d-cmd">
                   <div class="d-cmd-head"><span>On this machine</span><button type="button" class="d-copy" data-copy hidden>Copy</button></div>
-<pre><code>scp forward-it-linux-<span data-v="arch">amd64</span>.tar.gz <span data-v="user">root</span>@<span data-v="scphost">relay.example.com</span>:</code></pre>
+<pre><code>scp Forward-It-Relay.sh <span data-v="user">root</span>@<span data-v="scphost">relay.example.com</span>:</code></pre>
                 </div>
                 <div class="d-cmd">
                   <div class="d-cmd-head"><span>On the VPS</span><button type="button" class="d-copy" data-copy hidden>Copy</button></div>
-<pre><code>tar -xzf forward-it-linux-<span data-v="arch">amd64</span>.tar.gz
-sudo bash forward-it-linux-<span data-v="arch">amd64</span>/install-relay.sh \
+<pre><code>sudo bash Forward-It-Relay.sh \
   --host <span data-v="host">relay.example.com</span> \
   --tunnel-port <span data-v="tunnel">7000</span> --ports <span data-v="range">20000-20100</span>
 sudo install -m 0600 -o "$USER" /var/lib/forward-it/relay/pairing.json ~/pairing.json</code></pre>
@@ -240,16 +237,16 @@ sudo firewall-cmd --reload</code></pre>
     <section id="headless" class="d-verify" aria-labelledby="headless-title">
       <h2 id="headless-title">Headless home server client</h2>
       <p>Put the relay on a public VPS and run this client on your home or private server. People connect to the VPS’s IPv4 or IPv6 address. Your server connects out, so you do not need incoming router ports or to publish the home IP. The VPS operator can still see the connection’s source address.</p>
-      <p>Download <a href="https://github.com/hackthe-world/forward-it/releases/latest/download/Forward-It-Headless-Linux.sh">Forward-It-Headless-Linux.sh</a> and transfer your relay’s private <code>pairing.json</code> to the server. The installer includes both x86_64 and ARM64 binaries and needs Linux with systemd, Bash and standard system tools. It does not need a graphical session or GUI libraries.</p>
+      <p>Download <a href="https://github.com/hackthe-world/forward-it/releases/latest/download/Forward-It-Linux.sh">Forward-It-Linux.sh</a> and transfer your relay’s private <code>pairing.json</code> to the server. The universal installer detects there is no display manager and installs the headless client automatically; pass <code>--headless</code> to force it when updating or when a graphical session is detected. It includes both x86_64 and ARM64 binaries and needs Linux with systemd, Bash and standard system tools. It does not need a graphical session or GUI libraries.</p>
       <div class="d-cmd"><div class="d-cmd-head"><span>On the private/home server</span><button type="button" class="d-copy" data-copy hidden>Copy</button></div>
-<pre><code>sudo bash Forward-It-Headless-Linux.sh --pairing ./pairing.json \
+<pre><code>sudo bash Forward-It-Linux.sh --headless --pairing ./pairing.json \
   --name "Home services" \
   --tcp 20000=127.0.0.1:8080 \
   --udp 20001=192.168.1.20:2456 \
   --both '20002=[::1]:7777'</code></pre></div>
       <p>Use the public port range allowed by your relay. Repeat <code>--tcp</code>, <code>--udp</code> or <code>--both</code> for every port the application needs. A target can be this server’s IPv4/IPv6 loopback address or another machine on the LAN. Keep the service’s own authentication enabled.</p>
       <p>The client runs as the dedicated <code>forward-it-agent</code> service, starts at boot, and enables a daily <code>forward-it-agent-update.timer</code> that verifies updates against <code>SHA256SUMS</code> and rolls back automatically if startup fails (pass <code>--no-auto-update</code> to opt out). Check connections with <code>journalctl -u forward-it-agent</code>. Public endpoints still need the VPS and provider firewall rules from step 3; the home server needs outbound access to the relay.</p>
-      <p>Run <code>sudo /opt/forward-it-agent/forwarditd update apply --component headless</code> or re-run the installer without port options to update immediately while preserving pairing and mappings. Supplying port options replaces the client’s saved mappings. Import a complete configuration with <code>--forwards ./forwards.json</code>. Uninstall with <code>sudo bash Forward-It-Headless-Linux.sh --uninstall</code>; private settings are preserved.</p>
+      <p>Run <code>sudo /opt/forward-it-agent/forwarditd update apply --component headless</code> or re-run <code>sudo bash Forward-It-Linux.sh --headless</code> without port options to update immediately while preserving pairing and mappings. Supplying port options replaces the client’s saved mappings. Import a complete configuration with <code>--forwards ./forwards.json</code>. Uninstall with <code>sudo bash Forward-It-Linux.sh --headless --uninstall</code>; private settings are preserved.</p>
     </section>
   </div>
 </main>

@@ -12,9 +12,9 @@ ports=20000-20100
 upgrade=false
 auto_update=true
 usage() {
-  echo 'Usage: sudo bash Forward-It-Relay-Linux.sh --host relay.example.com [--tunnel-port 7000] [--ports 20000-20100] [--no-auto-update]'
-  echo '   or: sudo bash Forward-It-Relay-Linux.sh --config /path/to/export [--no-auto-update]'
-  echo '   or: sudo bash Forward-It-Relay-Linux.sh --upgrade [--no-auto-update]'
+  echo 'Usage: sudo bash Forward-It-Relay.sh --host relay.example.com [--tunnel-port 7000] [--ports 20000-20100] [--no-auto-update]'
+  echo '   or: sudo bash Forward-It-Relay.sh --config /path/to/export [--no-auto-update]'
+  echo '   or: sudo bash Forward-It-Relay.sh --upgrade [--no-auto-update]'
 }
 while (( $# )); do
   case "$1" in
@@ -65,7 +65,7 @@ if [[ ! -x "$payload/forwarditd" || ! -x "$payload/frps" || ! -f "$payload/forwa
     (( line += 1 ))
     if [[ "$text" == '__FORWARD_IT_RELAY_PAYLOAD__' ]]; then found=true; break; fi
   done < "${BASH_SOURCE[0]}"
-  [[ "$found" == true ]] || { echo 'Run the standalone Forward-It-Relay-Linux.sh release script, or run install-relay.sh from the extracted Linux archive.' >&2; exit 1; }
+  [[ "$found" == true ]] || { echo 'Run the standalone Forward-It-Relay.sh release script, or run install-relay.sh from a staged Linux payload.' >&2; exit 1; }
   tail -n "+$((line + 1))" -- "${BASH_SOURCE[0]}" | base64 --decode | tar --no-same-owner -xz -C "$scratch"
   payload="$scratch/$arch"
 fi

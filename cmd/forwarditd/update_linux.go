@@ -74,22 +74,12 @@ func launchDetachedApply(opts updateOptions) error {
 func platformApplyUpdate(ctx context.Context, component, mode, artifactPath string, opts updateOptions) error {
 	switch mode {
 	case "linux-user":
-		tmp, err := os.MkdirTemp("", "forward-it-update-*")
-		if err != nil {
-			return err
+		if !strings.HasSuffix(artifactPath, ".sh") {
+			return fmt.Errorf("unexpected desktop update artifact %q", filepath.Base(artifactPath))
 		}
-		defer os.RemoveAll(tmp)
-		extracted, err := extractTarGz(artifactPath, tmp)
-		if err != nil {
-			return err
-		}
-		script := filepath.Join(extracted, "install.sh")
-		if _, err := os.Stat(script); err != nil {
-			return fmt.Errorf("update archive missing install.sh: %w", err)
-		}
-		cmd := exec.CommandContext(ctx, "bash", script)
+		cmd := exec.CommandContext(ctx, "bash", artifactPath, "--desktop", "--user")
 		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("run install.sh: %w: %s", err, string(out))
+			return fmt.Errorf("run Forward-It-Linux.sh --desktop --user: %w: %s", err, string(out))
 		}
 		if opts.relaunch {
 			installRoot := opts.installDir
@@ -125,9 +115,9 @@ func platformApplyUpdate(ctx context.Context, component, mode, artifactPath stri
 		if !isElevated() {
 			return errors.New("headless client updates must run as root")
 		}
-		cmd := exec.CommandContext(ctx, "bash", artifactPath)
+		cmd := exec.CommandContext(ctx, "bash", artifactPath, "--headless")
 		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("run headless updater: %w: %s", err, string(out))
+			return fmt.Errorf("run Forward-It-Linux.sh --headless: %w: %s", err, string(out))
 		}
 		return nil
 

@@ -1,4 +1,4 @@
-name: Release headless client
+name: Release Linux installers
 on:
   workflow_dispatch:
     inputs:
@@ -31,7 +31,8 @@ jobs:
           git diff --exit-code "$source" HEAD -- cmd desktop go.mod go.sum \
             packaging/frp-pq.patch packaging/install-relay.sh packaging/forward-it-relay.service \
             packaging/install.sh packaging/uninstall.sh packaging/space.inds.ForwardIt.desktop \
-            scripts/build-frp.sh scripts/build-frp.ps1 scripts/package.sh scripts/package-relay.sh scripts/package-windows.ps1 packaging/windows.nsi
+            packaging/install-agent.sh packaging/install-linux.sh packaging/build-deb.sh \
+            scripts/build-frp.sh scripts/build-frp.ps1 scripts/package.sh scripts/package-relay.sh scripts/package-linux.py scripts/package-windows.ps1 packaging/windows.nsi
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -39,16 +40,16 @@ jobs:
           pattern: forward-it-linux-*
           merge-multiple: true
           path: checked
-      - run: python3 scripts/package-headless.py --archives checked --output dist/Forward-It-Headless-Linux.sh
-      - run: bash scripts/package-relay.sh --archives checked --output dist/Forward-It-Relay-Linux.sh
+      - run: python3 scripts/package-linux.py --archives checked --output dist/Forward-It-Linux.sh
+      - run: bash scripts/package-relay.sh --archives checked --output dist/Forward-It-Relay.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: forward-it-headless-linux
-          path: dist/Forward-It-Headless-Linux.sh
+          name: forward-it-linux-installer
+          path: dist/Forward-It-Linux.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: forward-it-relay-linux
-          path: dist/Forward-It-Relay-Linux.sh
+          name: forward-it-relay-installer
+          path: dist/Forward-It-Relay.sh
 
   test:
     needs: bundle
@@ -60,7 +61,7 @@ jobs:
           - runner: ubuntu-24.04-arm
             arch: arm64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -71,21 +72,23 @@ jobs:
           path: checked
       - uses: actions/download-artifact@v4
         with:
-          name: forward-it-headless-linux
+          name: forward-it-linux-installer
           path: bundle
       - uses: actions/download-artifact@v4
         with:
-          name: forward-it-relay-linux
+          name: forward-it-relay-installer
           path: bundle-relay
-      - name: Verify the standalone client with the real daemon
+      - name: Verify the standalone universal client with the real daemon
         run: |
           mkdir -p "$RUNNER_TEMP/headless-native"
           tar -xzf "checked/forward-it-linux-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP/headless-native"
           sudo bash tests/headless-install.sh \
             "$RUNNER_TEMP/headless-native/forward-it-linux-${{ matrix.arch }}" \
-            bundle/Forward-It-Headless-Linux.sh
+            bundle/Forward-It-Linux.sh
       - name: Verify the standalone relay server installer
-        run: sudo bash tests/relay-install.sh bundle-relay/Forward-It-Relay-Linux.sh
+        run: sudo bash tests/relay-install.sh bundle-relay/Forward-It-Relay.sh
+      - name: Verify the unified desktop user installer
+        run: bash tests/unified-desktop-install.sh bundle/Forward-It-Linux.sh
 
   release:
     needs: test
@@ -104,11 +107,11 @@ jobs:
           path: release
       - uses: actions/download-artifact@v4
         with:
-          name: forward-it-headless-linux
+          name: forward-it-linux-installer
           path: release
       - uses: actions/download-artifact@v4
         with:
-          name: forward-it-relay-linux
+          name: forward-it-relay-installer
           path: release
       - name: Publish the checked client and server releases
         env:
@@ -116,9 +119,20 @@ jobs:
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/Cargo.toml | head -1)"
           cd release
-          sha256sum *.exe *.deb *.tar.gz *.sh > SHA256SUMS
-          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft > "$RUNNER_TEMP/release-draft" 2>/dev/null; then
-            test "$(cat "$RUNNER_TEMP/release-draft")" = true
+          rm -f -- *.tar.gz
+          sha256sum *.exe *.deb *.sh > SHA256SUMS
+          ls -l
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            while IFS= read -r asset; do
+              [[ -n "$asset" ]] || continue
+              case "$asset" in
+                Forward-It-Windows-x64.exe|Forward-It-Linux.sh|Forward-It-Linux-amd64.deb|Forward-It-Linux-arm64.deb|Forward-It-Relay.sh|SHA256SUMS) ;;
+                *)
+                  echo "Removing legacy release asset: $asset"
+                  gh release delete-asset "v$version" "$asset" --repo "$GITHUB_REPOSITORY" --yes
+                  ;;
+              esac
+            done < <(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
             gh release upload "v$version" * --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "v$version" * --repo "$GITHUB_REPOSITORY" \

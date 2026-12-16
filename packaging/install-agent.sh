@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Forward It headless client. The release .sh includes both Linux CPU payloads.
+# Forward It headless client, invoked through Forward-It-Linux.sh --headless.
 # frpc: frp 0.72.0 with mandatory hybrid ML-KEM TLS; see installed LICENSE-frp.
 set -euo pipefail
 
@@ -12,7 +12,7 @@ protocols=()
 mappings=()
 usage() {
   cat <<'HELP'
-Usage: sudo bash Forward-It-Headless-Linux.sh --pairing pairing.json [options]
+Usage: sudo bash Forward-It-Linux.sh --headless --pairing pairing.json [options]
 
   --name NAME                  Application name (default: Home server)
   --tcp PUBLIC=IP:PORT        Add a TCP port mapping; repeat for more ports
@@ -84,19 +84,10 @@ scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 payload="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 if [[ ! -x "$payload/forwarditd" || ! -x "$payload/frpc" ]]; then
-  for tool in tail base64 tar; do command -v "$tool" >/dev/null || { echo "Missing required tool: $tool" >&2; exit 1; }; done
-  case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;; *) echo 'Supported CPUs: x86_64 and ARM64.' >&2; exit 1 ;; esac
-  line=0
-  found=false
-  while IFS= read -r text; do
-    (( line += 1 ))
-    if [[ "$text" == '__FORWARD_IT_HEADLESS_PAYLOAD__' ]]; then found=true; break; fi
-  done < "${BASH_SOURCE[0]}"
-  [[ "$found" == true ]] || { echo 'Use the standalone release .sh, or run install-agent.sh alongside forwarditd and frpc from the Linux archive.' >&2; exit 1; }
-  tail -n "+$((line + 1))" -- "${BASH_SOURCE[0]}" | base64 --decode | tar -xz -C "$scratch"
-  payload="$scratch/$arch"
+  echo 'Run the installer through Forward-It-Linux.sh --headless.' >&2
+  exit 1
 fi
-[[ -f "$payload/LICENSE-frp" ]] || { echo 'Missing bundled frp license. Download the complete release installer.' >&2; exit 1; }
+[[ -f "$payload/LICENSE-frp" ]] || { echo 'Missing bundled frp license. Download the complete Forward-It-Linux.sh installer.' >&2; exit 1; }
 "$payload/forwarditd" agent init --dir "$scratch/agent" --pairing "$pairing"
 install -m 0600 "$pairing" "$scratch/agent/pairing.json"
 if [[ -f "$state/update-token" ]]; then
