@@ -608,7 +608,7 @@ fn archive_file(
 // the SSH command, independently of the archive, and is checked before tar.
 const ROOT_INSTALL: &str = r#"set -eu
 umask 077
-work=$(mktemp -d /tmp/forward-it.XXXXXXXXXX)
+work=$(mktemp -d /var/lib/forward-it.XXXXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 [ "$(stat -c %u:%g:%a "$work")" = 0:0:700 ] || { echo 'Unsafe staging directory ownership or mode.' >&2; exit 1; }
