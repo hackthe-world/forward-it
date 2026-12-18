@@ -151,7 +151,7 @@ func runAgent(ctx context.Context, dir string) error {
 	}
 	server := &http.Server{
 		Handler:           a.handler(),
-		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}},
+		TLSConfig:         controlServerTLS(cert),
 		ReadHeaderTimeout: 3 * time.Second,
 		ReadTimeout:       5 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -440,5 +440,13 @@ func respondJSON(w http.ResponseWriter, code int, data any) {
 	w.WriteHeader(code)
 	if err := json.NewEncoder(w).Encode(data); err != nil && !errors.Is(err, os.ErrClosed) {
 		log.Printf("Write management response: %v", err)
+	}
+}
+
+func controlServerTLS(cert tls.Certificate) *tls.Config {
+	return &tls.Config{
+		MinVersion:       tls.VersionTLS13,
+		CurvePreferences: []tls.CurveID{tls.MLKEM1024},
+		Certificates:     []tls.Certificate{cert},
 	}
 }

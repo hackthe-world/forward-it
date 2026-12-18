@@ -40,7 +40,7 @@ func desktopRequest(ctx context.Context, dir, action string, input io.Reader, ou
 	client := &http.Client{
 		Timeout: 8 * time.Second,
 		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: roots},
+			TLSClientConfig: controlClientTLS(roots),
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
@@ -124,4 +124,12 @@ func desktopRequest(ctx context.Context, dir, action string, input io.Reader, ou
 	}
 	_, err = io.Copy(output, reader)
 	return err
+}
+
+func controlClientTLS(roots *x509.CertPool) *tls.Config {
+	return &tls.Config{
+		MinVersion:       tls.VersionTLS13,
+		CurvePreferences: []tls.CurveID{tls.MLKEM1024},
+		RootCAs:          roots,
+	}
 }

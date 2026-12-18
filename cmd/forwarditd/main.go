@@ -114,7 +114,7 @@ func initRelay(dir, host, bind string, port int, ports string) error {
 	if err := p.validateEndpoint(); err != nil {
 		return err
 	}
-	cert, key, err := newRelayCertificate(p.Host)
+	cert, key, err := newCertificate(p.Host)
 	if err != nil {
 		return err
 	}

@@ -2414,7 +2414,7 @@ impl Desktop {
             let specs = [
                 (
                     "Tunnel",
-                    "frp 0.72.0 · TLS 1.3 with X25519MLKEM768 hybrid post-quantum key exchange",
+                    "frp 0.72.0 · TLS 1.3 with ML-KEM-1024 key exchange and ML-DSA-65 signatures",
                     false,
                 ),
                 (

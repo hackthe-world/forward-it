@@ -94,7 +94,8 @@
     </section>
     <section class="d-help" aria-labelledby="tech-title"><h2 id="tech-title">Technical details</h2>
 <dl class="d-spec" aria-label="Technical details">
-          <div><dt>Tunnel</dt><dd><a href="https://github.com/fatedier/frp">frp</a> 0.72.0 with required TLS 1.3 and X25519MLKEM768 hybrid post-quantum key exchange. Classical-only peers are rejected. TLS is required and the agent authenticates with a per-relay token. One outbound TCP connection to the tunnel port, 7000 by default.</dd></div>
+          <div><dt>Tunnel</dt><dd><a href="https://github.com/fatedier/frp">frp</a> 0.72.0 and the local desktop control channel require TLS 1.3 with pure post-quantum ML-KEM-1024 key exchange and ML-DSA-65 server signatures. Upgrade both ends together. If your relay has a classical certificate such as Ed25519, re-run relay setup and re-pair every agent. The agent authenticates with a per-relay token. One outbound TCP connection to the tunnel port, 7000 by default.</dd></div>
+          <div><dt>Update downloads</dt><dd>GitHub requests require TLS 1.3 with Go’s default groups, which allow classical key exchange. Forward It verifies the SHA-256 checksum of downloaded packages.</dd></div>
           <div><dt>Protocols</dt><dd>TCP and UDP. The tunnel and public TCP/UDP ports always listen on IPv4 and IPv6 (<code>::</code>). Startup checks both families and rejects an IPv4-only configuration.</dd></div>
           <div><dt>Relay</dt><dd><code>forwarditd relay run</code> under systemd as an unprivileged <code>forward-it</code> user. It accepts public ports only from the range you set when you create it.</dd></div>
           <div><dt>Agent</dt><dd>The desktop agent runs under your own account. Linux uses a systemd user unit. Windows lists Forward It in Startup Apps. The headless Linux installer creates a system service instead.</dd></div>

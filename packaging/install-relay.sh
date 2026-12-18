@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Forward It relay server installer. The standalone release .sh includes both Linux CPU payloads.
-# frps: frp 0.72.0 with mandatory hybrid ML-KEM TLS; see bundled LICENSE-frp.
+# frps: frp 0.72.0 with mandatory ML-KEM-1024 TLS; see bundled LICENSE-frp.
 set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
