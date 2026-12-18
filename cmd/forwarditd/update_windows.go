@@ -18,10 +18,6 @@ func isElevated() bool {
 	return false
 }
 
-func rootUpdateDir() (string, error) {
-	return "", fmt.Errorf("root update staging is only supported on Linux")
-}
-
 func waitForProcessExit(ctx context.Context, pid int, timeout time.Duration) {
 	if pid <= 0 {
 		return
