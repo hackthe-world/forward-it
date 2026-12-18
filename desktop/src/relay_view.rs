@@ -8,6 +8,9 @@ use eframe::egui::{self, Align, Layout, RichText};
 
 #[derive(Default)]
 pub(super) struct SshForm {
+    pub settings: crate::ssh_settings::Settings,
+    public: String,
+    message: String,
     pub hosts: Vec<String>,
     pub target: String,
     pub searched: bool,
@@ -18,6 +21,102 @@ pub(super) struct SshForm {
     approved: bool,
 }
 
+impl SshForm {
+    pub fn load() -> Self {
+        match crate::ssh_settings::Settings::load() {
+            Ok(settings) => Self {
+                settings,
+                ..Default::default()
+            },
+            Err(e) => Self {
+                message: format!("Could not load SSH settings: {e}"),
+                ..Default::default()
+            },
+        }
+    }
+    fn controls(&mut self, ui: &mut egui::Ui) -> bool {
+        use crate::ssh_settings::Auth;
+        let old = self.settings.clone();
+        let s = &mut self.settings;
+        ui.horizontal_wrapped(|ui| {
+            ui.label("SSH client");
+            ui.selectable_value(&mut s.system, false, "Built-in");
+            ui.selectable_value(&mut s.system, true, "System ssh");
+        });
+        if s.system {
+            ui.label("Uses OpenSSH config, aliases and jump hosts.");
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Port");
+                ui.add(egui::DragValue::new(&mut s.port).range(1..=65535));
+                ui.selectable_value(&mut s.auth, Auth::App, "Forward It key");
+                ui.selectable_value(&mut s.auth, Auth::File, "Identity file");
+                ui.selectable_value(&mut s.auth, Auth::Agent, "SSH agent");
+            });
+            match s.auth {
+                Auth::File => {
+                    if ui.button("Choose identity file…").clicked()
+                        && let Some(path) = picker()
+                    {
+                        s.identity = path;
+                    }
+                    ui.label(s.identity.display().to_string());
+                }
+                Auth::Agent => {
+                    ui.label("Uses SSH_AUTH_SOCK from the desktop environment.");
+                }
+                Auth::App => {
+                    ui.label("Add the public key to the server’s ~/.ssh/authorized_keys. Existing app keys cannot be overwritten.");
+                    ui.horizontal_wrapped(|ui| {
+                        let result = if ui.button("Show public key").clicked() {
+                            Some(ssh::key("public", None))
+                        } else if ui.button("Generate Ed25519").clicked() {
+                            Some(ssh::key("generate", None))
+                        } else if ui.button("Import private key…").clicked() {
+                            picker().map(|p| ssh::key("import", Some(&p)))
+                        } else {
+                            None
+                        };
+                        if let Some(result) = result {
+                            match result {
+                                Ok(key) => {
+                                    self.public = key;
+                                    self.message.clear()
+                                }
+                                Err(e) => self.message = e.to_string(),
+                            }
+                        }
+                        if !self.public.is_empty() && ui.button("Copy public key").clicked() {
+                            ui.ctx().copy_text(self.public.clone());
+                        }
+                    });
+                    if !self.public.is_empty() {
+                        ui.monospace(&self.public);
+                    }
+                }
+            }
+        }
+        let changed = old != *s;
+        if changed {
+            self.message = s
+                .save()
+                .err()
+                .map(|e| format!("Could not save SSH settings: {e}"))
+                .unwrap_or_default();
+        }
+        if !self.message.is_empty() {
+            ui.label(&self.message);
+        }
+        changed
+    }
+}
+fn picker() -> Option<PathBuf> {
+    let mut dialog = rfd::FileDialog::new();
+    if let Some(home) = dirs::home_dir() {
+        dialog = dialog.set_directory(home.join(".ssh"));
+    }
+    dialog.pick_file()
+}
 impl Desktop {
     pub(super) fn relay(&mut self, ui: &mut egui::Ui) {
         let busy = self.busy.is_some();
@@ -35,49 +134,51 @@ impl Desktop {
                 );
                 ui.label(
                     RichText::new(
-                        "Runs your system ssh command using your ~/.ssh/config, keys, agent, and multiplexed connections. Automatic setup needs root or passwordless sudo.",
+                        "Automatic setup needs root or passwordless sudo.",
                     )
                     .size(12.5)
                     .color(theme::MUTED),
                 );
 
                 let old = self.ssh.target.clone();
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    if ui
-                        .add(StyledButton::secondary(if self.ssh.searched {
-                            "Refresh SSH hosts"
-                        } else {
-                            "Discover SSH hosts"
-                        }))
-                        .clicked()
-                    {
-                        self.submit(Job::DiscoverSsh, "Reading SSH host aliases…");
-                    }
-                    if !self.ssh.hosts.is_empty() {
-                        egui::ComboBox::from_id_salt("ssh-host")
-                            .width(240.0)
-                            .selected_text(if self.ssh.target.is_empty() {
-                                "Choose a saved SSH host"
+                let changed = self.ssh.controls(ui);
+                if self.ssh.settings.system {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        if ui
+                            .add(StyledButton::secondary(if self.ssh.searched {
+                                "Refresh SSH hosts"
                             } else {
-                                &self.ssh.target
-                            })
-                            .show_ui(ui, |ui| {
-                                for host in &self.ssh.hosts {
-                                    ui.selectable_value(&mut self.ssh.target, host.clone(), host);
-                                }
-                            });
-                    }
-                });
-
+                                "Discover SSH hosts"
+                            }))
+                            .clicked()
+                        {
+                            self.submit(Job::DiscoverSsh, "Reading SSH host aliases…");
+                        }
+                        if !self.ssh.hosts.is_empty() {
+                            egui::ComboBox::from_id_salt("ssh-host")
+                                .width(240.0)
+                                .selected_text(if self.ssh.target.is_empty() {
+                                    "Choose a saved SSH host"
+                                } else {
+                                    &self.ssh.target
+                                })
+                                .show_ui(ui, |ui| {
+                                    for host in &self.ssh.hosts {
+                                        ui.selectable_value(&mut self.ssh.target, host.clone(), host);
+                                    }
+                                });
+                        }
+                    });
+                }
                 theme::mono_field(
                     ui,
-                    "SSH alias or user@hostname",
+                    if self.ssh.settings.system { "SSH alias or user@hostname" } else { "user@hostname" },
                     &mut self.ssh.target,
                     "root@203.0.113.10",
                     None,
                 );
-                if self.ssh.target != old {
+                if changed || self.ssh.target != old {
                     self.ssh.checked = None;
                     self.ssh.keys = None;
                     self.ssh.approved = false;
@@ -95,7 +196,7 @@ impl Desktop {
                         self.ssh.checked = None;
                         self.ssh.approved = false;
                         self.submit(
-                            Job::CheckSsh(self.ssh.target.trim().into()),
+                            Job::CheckSsh(self.ssh.target.trim().into(), self.ssh.settings.clone()),
                             "Checking SSH connection…",
                         );
                     }
@@ -107,19 +208,20 @@ impl Desktop {
                         .clicked()
                     {
                         self.submit(
-                            Job::ScanSsh(self.ssh.target.trim().into()),
+                            Job::ScanSsh(self.ssh.target.trim().into(), self.ssh.settings.clone()),
                             "Reading SSH host fingerprint…",
                         );
                     }
                 });
-
-                ui.label(
-                    RichText::new(
-                        "Discovery reads explicit aliases from SSH config and Include files. It does not scan your network or connect to hosts until you choose one.",
-                    )
-                    .size(11.5)
-                    .color(theme::SOFT),
-                );
+                if self.ssh.settings.system {
+                    ui.label(
+                        RichText::new(
+                            "Discovery reads explicit aliases from SSH config and Include files. It does not scan your network or connect to hosts until you choose one.",
+                        )
+                        .size(11.5)
+                        .color(theme::SOFT),
+                    );
+                }
             });
 
             ui.add_space(12.0);

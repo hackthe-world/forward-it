@@ -4,6 +4,7 @@ mod backend;
 mod platform;
 mod relay_view;
 mod ssh;
+mod ssh_settings;
 mod theme;
 mod views;
 
@@ -23,8 +24,8 @@ use serde_json::{Value, json};
 
 enum Job {
     DiscoverSsh,
-    CheckSsh(String),
-    ScanSsh(String),
+    CheckSsh(String, ssh_settings::Settings),
+    ScanSsh(String, ssh_settings::Settings),
     TrustSsh(ssh::HostKeys),
     InstallSsh(ssh::Setup),
     UpgradeSsh(ssh::Check),
@@ -62,8 +63,8 @@ enum Change {
 fn perform(dir: &std::path::Path, job: Job) -> Result<Change> {
     match job {
         Job::DiscoverSsh => Ok(Change::SshHosts(ssh::discover()?)),
-        Job::CheckSsh(target) => Ok(Change::SshChecked(ssh::check(&target)?)),
-        Job::ScanSsh(target) => Ok(Change::SshKeys(ssh::scan(&target)?)),
+        Job::CheckSsh(target, settings) => Ok(Change::SshChecked(ssh::check(&target, &settings)?)),
+        Job::ScanSsh(target, settings) => Ok(Change::SshKeys(ssh::scan(&target, &settings)?)),
         Job::TrustSsh(keys) => {
             ssh::trust(keys)?;
             Ok(Change::SshTrusted)
@@ -293,7 +294,7 @@ impl Desktop {
             relay_host: String::new(),
             relay_ports: "20000-20100".into(),
             relay_port: "7000".into(),
-            ssh: relay_view::SshForm::default(),
+            ssh: relay_view::SshForm::load(),
         })
     }
 
@@ -401,7 +402,7 @@ impl Desktop {
                 }
                 Ok(Change::SshKeys(keys)) => self.ssh.keys = Some(keys),
                 Ok(Change::SshTrusted) => self.submit(
-                    Job::CheckSsh(self.ssh.target.trim().into()),
+                    Job::CheckSsh(self.ssh.target.trim().into(), self.ssh.settings.clone()),
                     "Checking SSH connection…",
                 ),
                 Ok(Change::RelayInstalled(pairing)) => {

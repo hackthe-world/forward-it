@@ -1,4 +1,4 @@
-//! OpenSSH-backed relay provisioning. No private keys or passwords are read by the app.
+use crate::ssh_settings::{self, Auth, Settings};
 use std::{
     collections::BTreeSet,
     fs::{self, File},
@@ -13,6 +13,7 @@ use crate::backend::{self, Result};
 
 #[derive(Clone, Debug)]
 pub struct Host {
+    settings: Settings,
     pub alias: String,
     pub hostname: String,
     pub user: String,
@@ -66,7 +67,9 @@ fn command_output(
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000); // CREATE_NO_WINDOW
     }
-    let mut child = command.spawn().map_err(|err| format!("Could not start OpenSSH or a required tool: {err}. Install the OpenSSH client and try again."))?;
+    let mut child = command
+        .spawn()
+        .map_err(|err| format!("Could not start the selected SSH client or helper: {err}"))?;
     let deadline = Instant::now() + Duration::from_secs(seconds);
     let status = loop {
         if let Some(status) = child.try_wait()? {
@@ -354,7 +357,35 @@ fn known_hosts_contain(paths: &[PathBuf], host: &Host) -> Result<bool> {
     Ok(found)
 }
 
-pub fn resolve(target: &str) -> Result<Host> {
+fn resolve(target: &str, settings: &Settings) -> Result<Host> {
+    if !settings.system {
+        let (user, hostname) = target
+            .split_once('@')
+            .ok_or("Enter user@hostname for built-in SSH.")?;
+        let hostname = hostname
+            .strip_prefix('[')
+            .and_then(|s| s.strip_suffix(']'))
+            .unwrap_or(hostname);
+        if !valid_target(target)
+            || user.is_empty()
+            || user.contains([':', '[', ']'])
+            || hostname.is_empty()
+            || hostname.contains(['@', '[', ']'])
+            || settings.port == 0
+        {
+            return Err("Invalid SSH destination".into());
+        }
+        return Ok(Host {
+            settings: settings.clone(),
+            alias: target.into(),
+            hostname: hostname.into(),
+            user: user.into(),
+            port: settings.port,
+            host_key_alias: None,
+            known_hosts: vec![],
+        });
+    }
+
     if !valid_target(target) {
         return Err("Enter an SSH alias or user@hostname without spaces or SSH options.".into());
     }
@@ -388,6 +419,10 @@ pub fn resolve(target: &str) -> Result<Host> {
         }
     }
     Ok(Host {
+        settings: Settings {
+            system: true,
+            ..Default::default()
+        },
         alias: target.into(),
         hostname,
         user,
@@ -433,7 +468,42 @@ fn ssh_command(host: &Host, script: &str, pin: Option<&Path>) -> Result<Command>
     Ok(command)
 }
 
+pub fn key(action: &str, path: Option<&Path>) -> Result<String> {
+    let mut cmd = ssh_settings::command(action)?;
+    if let Some(p) = path {
+        ssh_settings::validate_import(p)?;
+        cmd.arg("-identity").arg(p);
+    }
+    output(cmd, None, 10)
+}
+fn builtin(host: &Host, action: &str) -> Result<Command> {
+    let mut cmd = ssh_settings::command(action)?;
+    cmd.args([
+        "-host",
+        &host.hostname,
+        "-user",
+        &host.user,
+        "-port",
+        &host.port.to_string(),
+    ]);
+    match host.settings.auth {
+        Auth::App => {}
+        Auth::Agent => {
+            cmd.args(["-auth", "agent"]);
+        }
+        Auth::File => {
+            cmd.args(["-auth", "file", "-identity"])
+                .arg(&host.settings.identity);
+        }
+    }
+    Ok(cmd)
+}
 fn ssh(host: &Host, script: &str) -> Result<Command> {
+    if !host.settings.system {
+        let mut cmd = builtin(host, "exec")?;
+        cmd.arg("-command").arg(script);
+        return Ok(cmd);
+    }
     // Decide locally (zero extra network connections) whether to use the app's
     // verified pin file: only when the user's own known_hosts has no entry for
     // this host yet, so a changed key in OpenSSH always fails closed.
@@ -468,8 +538,8 @@ fi
 printf 'FORWARD_IT_CHECK %s %s %s\n' "$arch" "$existing" "$relay_ver"
 "#;
 
-pub fn check(target: &str) -> Result<Check> {
-    let host = resolve(target)?;
+pub fn check(target: &str, settings: &Settings) -> Result<Check> {
+    let host = resolve(target, settings)?;
     let out = output(ssh(&host, PROBE)?, None, 45)?;
     let fields: Vec<_> = out
         .lines()
@@ -506,8 +576,16 @@ pub fn check(target: &str) -> Result<Check> {
     })
 }
 
-pub fn scan(target: &str) -> Result<HostKeys> {
-    let host = resolve(target)?;
+pub fn scan(target: &str, settings: &Settings) -> Result<HostKeys> {
+    let host = resolve(target, settings)?;
+    if !host.settings.system {
+        let fingerprints = output(builtin(&host, "probe")?, None, 45)?;
+        return Ok(HostKeys {
+            host,
+            lines: String::new(),
+            fingerprints,
+        });
+    }
     // If OpenSSH already has a saved key for this host, never mask a changed key via app pins.
     if known_hosts_contain(&host.known_hosts, &host)? {
         return Err("This host already has a saved SSH key in your OpenSSH known_hosts file. If the server's key changed, verify it with your provider and update OpenSSH's known_hosts entry before retrying.".into());
@@ -542,6 +620,12 @@ pub fn scan(target: &str) -> Result<HostKeys> {
 }
 
 pub fn trust(keys: HostKeys) -> Result<()> {
+    if !keys.host.settings.system {
+        let mut cmd = builtin(&keys.host, "trust")?;
+        cmd.arg("-fingerprint").arg(keys.fingerprints.trim());
+        output(cmd, None, 45)?;
+        return Ok(());
+    }
     let path = pins()?;
     fs::create_dir_all(path.parent().ok_or("Missing SSH state directory.")?)?;
     // Never store a wildcard or an unreviewed host name from keyscan output.
@@ -606,25 +690,7 @@ fn archive_file(
 
 // Stream directly into root-private staging. The expected digest travels in
 // the SSH command, independently of the archive, and is checked before tar.
-const ROOT_INSTALL: &str = r#"set -eu
-umask 077
-work=$(mktemp -d /var/lib/forward-it.XXXXXXXXXX)
-trap 'rm -rf -- "$work"' EXIT
-trap 'exit 1' HUP INT TERM
-[ "$(stat -c %u:%g:%a "$work")" = 0:0:700 ] || { echo 'Unsafe staging directory ownership or mode.' >&2; exit 1; }
-cat > "$work/bundle.tar"
-printf '%s  %s\n' "$1" "$work/bundle.tar" | sha256sum -c - >/dev/null
-tar -xf "$work/bundle.tar" -C "$work"
-[ "$(stat -c %u:%g:%a "$work/install-relay.sh")" = 0:0:700 ] || { echo 'Unsafe installer ownership or mode.' >&2; exit 1; }
-existing=no
-if test -e /var/lib/forward-it/relay/frps.json; then existing=yes; fi
-[ "$existing" = "$2" ] || { echo 'Relay configuration changed. Review setup again.' >&2; exit 1; }
-if [ "$3" = upgrade ]; then
-    bash "$work/install-relay.sh" --upgrade
-else
-    bash "$work/install-relay.sh" --config "$work/config"
-fi
-"#;
+const ROOT_INSTALL: &str = include_str!("ssh-install.sh");
 
 fn upload_bundle(
     host: &Host,
@@ -662,12 +728,14 @@ pub fn install(setup: Setup) -> Result<PathBuf> {
     }
     // Verify the SSH alias locally without opening an extra TCP connection; the remote
     // install script verifies CPU architecture and existing-relay state atomically.
-    let current_host = resolve(&setup.check.host.alias)?;
+    let current_host = resolve(&setup.check.host.alias, &setup.check.host.settings)?;
     if current_host.hostname != setup.check.host.hostname
         || current_host.user != setup.check.host.user
         || current_host.port != setup.check.host.port
     {
-        return Err("The SSH destination changed. Check the connection and review it again.".into());
+        return Err(
+            "The SSH destination changed. Check the connection and review it again.".into(),
+        );
     }
     let exports = backend::agent_dir()?
         .parent()
@@ -741,12 +809,14 @@ pub fn upgrade(previous: Check) -> Result<String> {
     if !previous.existing {
         return Err("No existing Forward It relay configuration was found on this server.".into());
     }
-    let current_host = resolve(&previous.host.alias)?;
+    let current_host = resolve(&previous.host.alias, &previous.host.settings)?;
     if current_host.hostname != previous.host.hostname
         || current_host.user != previous.host.user
         || current_host.port != previous.host.port
     {
-        return Err("The SSH destination changed. Check the connection and review it again.".into());
+        return Err(
+            "The SSH destination changed. Check the connection and review it again.".into(),
+        );
     }
     let mut tar = tar::Builder::new(tempfile::tempfile()?);
     for name in ["frps", "forwarditd"] {
@@ -883,6 +953,10 @@ mod tests {
         fs::write(&pin, "prod ssh-ed25519 AAAA\n").unwrap();
         // A directory is unreadable as a key file even when tests run as root.
         let host = Host {
+            settings: Settings {
+                system: true,
+                ..Default::default()
+            },
             alias: "prod".into(),
             hostname: "prod".into(),
             user: "root".into(),
@@ -1012,13 +1086,23 @@ mod tests {
         fs::write(&first, "").unwrap();
         fs::write(&second, "").unwrap();
         let combined = format!("{} {}", first.display(), second.display());
-        assert_eq!(parse_known_hosts_line(&combined), vec![first.clone(), second]);
-        assert_eq!(parse_known_hosts_line(&first.display().to_string()), vec![first]);
+        assert_eq!(
+            parse_known_hosts_line(&combined),
+            vec![first.clone(), second]
+        );
+        assert_eq!(
+            parse_known_hosts_line(&first.display().to_string()),
+            vec![first]
+        );
     }
 
     #[test]
     fn ssh_command_uses_minimal_flags_and_preserves_user_config() {
         let host = Host {
+            settings: Settings {
+                system: true,
+                ..Default::default()
+            },
             alias: "prod".into(),
             hostname: "203.0.113.10".into(),
             user: "root".into(),
@@ -1055,8 +1139,41 @@ mod tests {
     }
 
     #[test]
+    fn builtin_keeps_identity_and_upload_command_as_separate_arguments() {
+        let settings = Settings {
+            auth: Auth::File,
+            identity: "/home/test/.ssh/a key".into(),
+            port: 2222,
+            ..Default::default()
+        };
+        assert!(resolve("alias", &settings).is_err());
+        let host = resolve("deploy@[::1]", &settings).unwrap();
+        let cmd = ssh(&host, ROOT_INSTALL).unwrap();
+        assert_eq!(cmd.get_program(), backend::daemon_path().unwrap());
+        let args: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+        assert_eq!(
+            &args[4..],
+            [
+                "-host",
+                "::1",
+                "-user",
+                "deploy",
+                "-port",
+                "2222",
+                "-auth",
+                "file",
+                "-identity",
+                "/home/test/.ssh/a key",
+                "-command",
+                ROOT_INSTALL
+            ]
+        );
+    }
+
+    #[test]
     fn terminal_install_command_builds_copyable_ssh_invocation() {
-        let cmd = terminal_install_command("user@147.5.113.21", "147.5.113.21", "7000", "20000-20100");
+        let cmd =
+            terminal_install_command("user@147.5.113.21", "147.5.113.21", "7000", "20000-20100");
         assert!(cmd.starts_with("ssh -t -- "));
         assert!(cmd.contains("user@147.5.113.21"));
         assert!(cmd.contains("Forward-It-Relay.sh"));
@@ -1073,15 +1190,22 @@ mod tests {
     #[test]
     #[ignore = "Run through tests/ssh-provision.sh in an isolated Linux namespace"]
     fn provisions_relay_over_real_ssh() {
+        let system = Settings {
+            system: true,
+            ..Default::default()
+        };
         let host = std::env::var("FORWARD_IT_TEST_HOST").unwrap();
         let user_known = dirs::home_dir().unwrap().join(".ssh/known hosts");
         fs::write(&user_known, "").unwrap();
-        assert!(check(&host).is_err(), "An untrusted host must fail closed");
-        let keys = scan(&host).unwrap();
+        assert!(
+            check(&host, &system).is_err(),
+            "An untrusted host must fail closed"
+        );
+        let keys = scan(&host, &system).unwrap();
         assert!(keys.fingerprints.contains("SHA256:"));
         let reviewed_keys = keys.lines.clone();
         trust(keys).unwrap();
-        check(&host).unwrap(); // The app pin verifies a previously unknown host.
+        check(&host, &system).unwrap(); // The app pin verifies a previously unknown host.
         // A changed key in OpenSSH's own known_hosts must still fail closed even when an app pin exists.
         let bogus_key = reviewed_keys
             .lines()
@@ -1096,15 +1220,15 @@ mod tests {
         )
         .unwrap();
         assert!(
-            check(&host).is_err(),
+            check(&host, &system).is_err(),
             "A changed key in user known_hosts must never be masked by an app pin"
         );
         assert!(
-            scan(&host).is_err(),
+            scan(&host, &system).is_err(),
             "scan must refuse to mask an existing user known_hosts entry"
         );
         fs::write(&user_known, reviewed_keys).unwrap();
-        let checked = check(&host).unwrap(); // OpenSSH's quoted path also stays valid.
+        let checked = check(&host, &system).unwrap(); // OpenSSH's quoted path also stays valid.
         assert!(!checked.existing);
         let pairing = install(Setup {
             check: checked,
@@ -1122,7 +1246,7 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
-        let existing = check(&host).unwrap();
+        let existing = check(&host, &system).unwrap();
         assert!(existing.existing);
         assert_eq!(existing.version.as_deref(), Some(env!("CARGO_PKG_VERSION")));
         let before_cfg = fs::read("/var/lib/forward-it/relay/frps.json").unwrap();
