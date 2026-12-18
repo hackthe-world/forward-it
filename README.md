@@ -55,12 +55,12 @@ The relay requires working IPv4 and IPv6 sockets. The tunnel and public TCP/UDP 
 
 ## Automatic updates
 
-Forward It checks public GitHub Releases (`hackthe-world/forward-it`) and verifies every download against `SHA256SUMS` before applying an update.
+Updates are manual by default. The desktop checks GitHub Releases on launch and every 30 minutes. These checks only report available versions.
 
-- **Desktop app**: Checks on launch and every 30 minutes (plus a manual **Check for updates** button in **Overview**). When automatic updates are enabled (on by default), Windows per-user and Linux user installations download, verify, apply, and relaunch into the newer version automatically. Linux user installs also enable a user timer (`forward-it-desktop-update.timer`). System `.deb` installs verify the package and prompt for `apt` installation.
-- **Headless Linux client**: `Forward-It-Linux.sh --headless` enables a daily randomized `forward-it-agent-update.timer` running `/opt/forward-it-agent/forwarditd update apply --component headless`. Existing pairing and port mappings are preserved, and binaries plus configuration roll back automatically if startup fails. Pass `--no-auto-update` to skip the timer.
-- **Relay server**: `Forward-It-Relay.sh` enables a daily randomized `forward-it-relay-update.timer` running `/opt/forward-it/forwarditd update apply --component relay` (`Forward-It-Relay.sh --upgrade`). TLS certificates, tokens, and client pairings are preserved, with automatic binary rollback if restart fails. You can also upgrade an existing relay’s binaries in place over SSH from **Relay setup** in the desktop app.
-- **Manual CLI**: Run `forwarditd version`, `forwarditd update check`, or `forwarditd update apply --component desktop|headless|relay`.
+- In **Overview**, choose **Check for updates**, review the version and asset, then choose **Download and install**. For a system `.deb` install, download and verify the package first, then approve installation.
+- Run `forwarditd update check` to check from a terminal. To install, run `forwarditd update apply --component desktop`, substituting `headless` or `relay` as needed. The updater prints the target and version and verifies downloads against `SHA256SUMS`.
+- Automatic updates are opt-in. Add `--auto-update` to `Forward-It-Linux.sh --user` for a six-hour desktop timer, or to `Forward-It-Linux.sh --headless` or `Forward-It-Relay.sh` for a daily timer. Omitting the flag or passing `--no-auto-update` preserves existing preferences.
+- Existing timers skip installation unless the saved setting is on. Use **Overview** to turn off an installed desktop timer’s permission, or set `autoUpdate` to `false` in `/opt/forward-it-agent/update-settings.json` (headless) or `/opt/forward-it/update-settings.json` (relay).
 
 ## Build
 
@@ -80,7 +80,7 @@ The [website](https://forward-it.hackthe.world) has four public pages, the produ
 
 The home page is built on the [taste-skill](https://github.com/Leonxlnx/taste-skill) page kit in `web/public/assets/`; don't edit those files, write page CSS in `home.css` or `docs.css`. Outfit and DM Mono are self-hosted in `web/public/fonts/` under the SIL Open Font License.
 
-To build and test it, run `bun install --frozen-lockfile`, `bun run build` and `bun test` from `web/`. `bun run deploy` publishes it.
+To build and test it, run `bun install --frozen-lockfile`, `bun run build` and `bun test` from `web/`. After `wrangler login`, run `cd web && bun run deploy` from the repository root. Whenever a release asset is renamed, update the download links and redeploy the site.
 
 The build derives Markdown, the sitemap, the search index and the discovery catalogs from the public docs. Each canonical page accepts `Accept: text/markdown` and has an explicit `index.md` URL. Start at [llms.txt](https://forward-it.hackthe.world/llms.txt) or [the agent guide](https://forward-it.hackthe.world/agents.md). Search, WebMCP and the stateless MCP endpoint at `/mcp` are read-only. They cannot access the desktop, pairing files or a relay. Keep search queries free of secrets.
 

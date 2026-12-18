@@ -33,9 +33,9 @@ enum Job {
     Stop,
     Status,
     CheckUpdate { silent: bool },
-    DownloadUpdate { auto_triggered: bool },
-    LaunchApplyUpdate(PathBuf),
-    InstallDebUpdate(PathBuf),
+    DownloadUpdate(String),
+    LaunchApplyUpdate(UpdateDownload),
+    InstallDebUpdate(UpdateDownload),
     SaveForward(Option<String>, Value),
     SetEnabled(String, bool),
     Remove(String),
@@ -52,7 +52,7 @@ enum Change {
     Paired,
     Status(Status),
     UpdateChecked { check: UpdateCheck, silent: bool },
-    UpdateDownloaded { download: UpdateDownload, auto_triggered: bool },
+    UpdateDownloaded(UpdateDownload),
     UpdateLaunched,
     DebInstalled,
     ForwardSaved,
@@ -74,10 +74,9 @@ fn perform(dir: &std::path::Path, job: Job) -> Result<Change> {
             check: backend::check_update(dir)?,
             silent,
         }),
-        Job::DownloadUpdate { auto_triggered } => Ok(Change::UpdateDownloaded {
-            download: backend::download_update(dir)?,
-            auto_triggered,
-        }),
+        Job::DownloadUpdate(version) => Ok(Change::UpdateDownloaded(backend::download_update(
+            dir, &version,
+        )?)),
         Job::LaunchApplyUpdate(artifact) => {
             backend::launch_apply_update(dir, &artifact)?;
             Ok(Change::UpdateLaunched)
@@ -227,7 +226,6 @@ struct Desktop {
     update_info: Option<UpdateCheck>,
     update_error: Option<String>,
     staged_update: Option<UpdateDownload>,
-    auto_update_attempted: Option<String>,
     next_update_check: Instant,
     close_for_update: bool,
     page: Page,
@@ -257,13 +255,7 @@ impl Desktop {
         thread::spawn(move || {
             while let Ok(job) = queue.recv() {
                 let polling = matches!(job, Job::Status);
-                let background_update = matches!(
-                    job,
-                    Job::CheckUpdate { silent: true }
-                        | Job::DownloadUpdate {
-                            auto_triggered: true
-                        }
-                );
+                let background_update = matches!(job, Job::CheckUpdate { silent: true });
                 if report
                     .send((polling, background_update, perform(&worker_dir, job)))
                     .is_err()
@@ -287,7 +279,6 @@ impl Desktop {
             update_info: None,
             update_error: None,
             staged_update: None,
-            auto_update_attempted: None,
             next_update_check: Instant::now() + Duration::from_secs(2),
             close_for_update: false,
             page: Page::Overview,
@@ -346,20 +337,14 @@ impl Desktop {
         }
     }
 
-    fn start_update_download(&mut self, version: String, auto_triggered: bool) {
+    fn start_update_download(&mut self, version: String) {
         if self.update_applying.is_some() {
             return;
         }
         self.update_error = None;
-        if self
-            .job
-            .send(Job::DownloadUpdate { auto_triggered })
-            .is_ok()
-        {
+        if self.job.send(Job::DownloadUpdate(version.clone())).is_ok() {
             self.update_applying = Some(format!("Downloading v{version}…"));
-            if !auto_triggered {
-                self.busy = Some("Downloading and verifying update…");
-            }
+            self.busy = Some("Downloading and verifying update…");
         }
     }
 
@@ -445,47 +430,36 @@ impl Desktop {
                     self.next_update_check = Instant::now() + Duration::from_secs(30 * 60);
                     let newer = check.update_available;
                     let latest = check.latest_version.clone();
-                    let can_auto = check.can_auto_apply;
                     self.update_info = Some(check);
+                    if silent {
+                        continue;
+                    }
                     if newer {
-                        let should_auto = self.update_prefs.auto_update
-                            && can_auto
-                            && self.auto_update_attempted.as_deref() != Some(latest.as_str());
-                        if should_auto {
-                            self.auto_update_attempted = Some(latest.clone());
-                            self.start_update_download(latest, true);
-                        } else if !silent {
-                            self.set_notice(
-                                format!("Update v{latest} available"),
-                                "Install from Overview.",
-                            );
-                        }
-                    } else if !silent {
+                        self.set_notice(
+                            format!("Update v{latest} available"),
+                            "Install from Overview.",
+                        );
+                    } else {
                         self.set_notice(
                             "Forward It is up to date",
                             format!("Running v{}", env!("CARGO_PKG_VERSION")),
                         );
                     }
                 }
-                Ok(Change::UpdateDownloaded {
-                    download,
-                    auto_triggered,
-                }) => {
+                Ok(Change::UpdateDownloaded(download)) => {
                     let version = download.check.latest_version.clone();
                     let can_auto = download.check.can_auto_apply;
-                    let artifact = PathBuf::from(&download.artifact_path);
+                    let artifact = download.clone();
                     self.staged_update = Some(download);
                     if can_auto {
                         self.update_applying = Some(format!("Installing v{version}…"));
                         let _ = self.job.send(Job::LaunchApplyUpdate(artifact));
                     } else {
                         self.update_applying = None;
-                        if !auto_triggered {
-                            self.set_notice(
-                                format!("Verified v{version} package"),
-                                "Use Install update in Overview to apply.",
-                            );
-                        }
+                        self.set_notice(
+                            format!("Verified v{version} package"),
+                            "Use Install update in Overview to apply.",
+                        );
                     }
                 }
                 Ok(Change::UpdateLaunched) => {

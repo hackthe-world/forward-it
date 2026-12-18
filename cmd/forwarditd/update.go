@@ -77,10 +77,55 @@ type updateOptions struct {
 	dir        string
 	installDir string
 	artifact   string
+	digest     string
 	jsonOut    bool
 	force      bool
 	relaunch   bool
 	waitPID    int
+	authorized bool
+	expected   string
+}
+
+func automaticUpdatesEnabled(opts updateOptions) bool {
+	component, _, _, err := resolveComponentAndMode(opts.component)
+	if err != nil {
+		return false
+	}
+	var root string
+	switch component {
+	case "headless":
+		root = "/opt/forward-it-agent"
+	case "relay":
+		root = "/opt/forward-it"
+	case "desktop":
+		dir := opts.dir
+		if dir == "" {
+			dir, err = defaultDesktopAgentDir()
+			if err != nil {
+				return false
+			}
+		}
+		root = filepath.Dir(dir)
+	default:
+		return false
+	}
+	data, err := os.ReadFile(filepath.Join(root, "update-settings.json"))
+	var prefs struct {
+		AutoUpdate bool `json:"autoUpdate"`
+	}
+	return err == nil && json.Unmarshal(data, &prefs) == nil && prefs.AutoUpdate
+}
+
+// Legacy units ran plain "update apply". A terminal can also inherit
+// INVOCATION_ID, so identify the actual update service when procfs is available.
+func legacyUpdateService(cgroup string) bool {
+	for _, line := range strings.Split(cgroup, "\n") {
+		switch filepath.Base(line) {
+		case "forward-it-desktop-update.service", "forward-it-agent-update.service", "forward-it-relay-update.service":
+			return true
+		}
+	}
+	return false
 }
 
 func runUpdateCommand(ctx context.Context, args []string) error {
@@ -90,6 +135,8 @@ func runUpdateCommand(ctx context.Context, args []string) error {
 	sub := args[1]
 	flags := flag.NewFlagSet("update "+sub, flag.ContinueOnError)
 	opts := updateOptions{}
+	scheduled := flags.Bool("scheduled", false, "require persisted automatic update consent")
+	flags.StringVar(&opts.expected, "expected-version", "", "only download this reviewed version")
 	flags.StringVar(&opts.component, "component", "auto", "target component: auto, desktop, headless, or relay")
 	flags.StringVar(&opts.repo, "repo", envOr("FORWARD_IT_UPDATE_REPO", defaultUpdateRepo), "GitHub owner/repo for releases")
 	flags.StringVar(&opts.apiURL, "api-url", os.Getenv("FORWARD_IT_UPDATE_API_URL"), "override latest release API URL")
@@ -97,6 +144,7 @@ func runUpdateCommand(ctx context.Context, args []string) error {
 	flags.StringVar(&opts.dir, "dir", "", "optional state directory for update-token lookup and staging")
 	flags.StringVar(&opts.installDir, "install-dir", "", "override desktop installation directory")
 	flags.StringVar(&opts.artifact, "artifact", "", "pre-verified artifact path (used by launch-apply)")
+	flags.StringVar(&opts.digest, "sha256", "", "expected digest from release SHA256SUMS")
 	flags.BoolVar(&opts.jsonOut, "json", false, "emit machine-readable JSON")
 	flags.BoolVar(&opts.force, "force", false, "apply even if the latest version is not newer")
 	flags.BoolVar(&opts.relaunch, "relaunch", false, "relaunch desktop app after applying")
@@ -110,6 +158,16 @@ func runUpdateCommand(ctx context.Context, args []string) error {
 	}
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected argument %q", flags.Arg(0))
+	}
+
+	// Older systemd units ran plain "update apply" without --scheduled.
+	legacyTimer := false
+	if runtime.GOOS == "linux" && sub == "apply" && opts.artifact == "" && !*scheduled {
+		cgroup, err := os.ReadFile("/proc/self/cgroup")
+		legacyTimer = legacyUpdateService(string(cgroup)) || (err != nil && os.Getenv("INVOCATION_ID") != "")
+	}
+	if (*scheduled || legacyTimer) && !automaticUpdatesEnabled(opts) {
+		return nil
 	}
 
 	switch sub {
@@ -129,15 +187,21 @@ func runUpdateCommand(ctx context.Context, args []string) error {
 		})
 
 	case "download":
+		opts.authorized = true
 		res, err := downloadVerifiedUpdate(ctx, opts)
 		if err != nil {
 			return err
 		}
 		return printUpdateOutput(opts.jsonOut, res, func() {
+			if res.ArtifactPath == "" {
+				fmt.Printf("No update available for %s (%s).\n", res.Component, res.CurrentVersion)
+				return
+			}
 			fmt.Printf("Verified %s (%s) at %s\n", res.Asset, res.SHA256[:12], res.ArtifactPath)
 		})
 
 	case "apply":
+		opts.authorized = true
 		return withUpdateLock(opts, func() error {
 			return applyUpdate(ctx, opts)
 		})
@@ -302,16 +366,14 @@ func defaultDesktopAgentDir() (string, error) {
 }
 
 func updateCacheDir(opts updateOptions, component string) (string, error) {
+	if isElevated() {
+		return rootUpdateDir()
+	}
 	if opts.dir != "" {
 		dir := filepath.Join(opts.dir, "updates")
 		return dir, os.MkdirAll(dir, 0700)
 	}
 	switch component {
-	case "relay":
-		dir := "/var/lib/forward-it/updates"
-		if err := os.MkdirAll(dir, 0700); err == nil {
-			return dir, nil
-		}
 	case "headless":
 		dir := "/var/lib/forward-it-agent/updates"
 		if err := os.MkdirAll(dir, 0700); err == nil {
@@ -626,6 +688,9 @@ func parseSHA256Sums(content []byte) (map[string]string, error) {
 }
 
 func downloadVerifiedUpdate(ctx context.Context, opts updateOptions) (updateDownloadResult, error) {
+	if !opts.authorized {
+		return updateDownloadResult{}, errors.New("update download requires explicit authorization")
+	}
 	component, mode, canAutoApply, err := resolveComponentAndMode(opts.component)
 	if err != nil {
 		return updateDownloadResult{}, err
@@ -639,9 +704,13 @@ func downloadVerifiedUpdate(ctx context.Context, opts updateOptions) (updateDown
 	if err != nil {
 		return updateDownloadResult{}, err
 	}
+	if opts.expected != "" && check.LatestVersion != opts.expected {
+		return updateDownloadResult{}, errors.New("release changed, check for updates again before installing")
+	}
 	if !check.UpdateAvailable && !opts.force {
 		return updateDownloadResult{updateCheckResult: check}, nil
 	}
+	fmt.Fprintf(os.Stderr, "Downloading %s for %s (%s), version %s\n", check.Asset, component, mode, check.LatestVersion)
 
 	cacheDir, err := updateCacheDir(opts, component)
 	if err != nil {
@@ -679,12 +748,6 @@ func downloadVerifiedUpdate(ctx context.Context, opts updateOptions) (updateDown
 	if subtle.ConstantTimeCompare([]byte(actualDigest), []byte(expectedDigest)) != 1 {
 		_ = os.Remove(artifactPath)
 		return updateDownloadResult{}, fmt.Errorf("SHA-256 mismatch for %s: expected %s, got %s", check.Asset, expectedDigest, actualDigest)
-	}
-	if mode == "linux-deb" {
-		// Make .deb readable by apt/_apt user during sudo/pkexec apt install.
-		_ = os.Chmod(cacheDir, 0755)
-		_ = os.Chmod(stageDir, 0755)
-		_ = os.Chmod(artifactPath, 0644)
 	}
 
 	return updateDownloadResult{
@@ -780,6 +843,9 @@ func extractTarGz(archivePath, destDir string) (string, error) {
 }
 
 func applyUpdate(ctx context.Context, opts updateOptions) error {
+	if !opts.authorized {
+		return errors.New("update installation requires explicit authorization")
+	}
 	component, mode, canAutoApply, err := resolveComponentAndMode(opts.component)
 	if err != nil {
 		return err
@@ -788,11 +854,10 @@ func applyUpdate(ctx context.Context, opts updateOptions) error {
 	var artifactPath string
 	var version string
 	if strings.TrimSpace(opts.artifact) != "" {
-		// Pre-verified artifact handed off from Desktop's verified download step.
-		artifactPath = opts.artifact
-		if _, err := os.Stat(artifactPath); err != nil {
-			return fmt.Errorf("staged update artifact missing: %w", err)
+		if component != "desktop" {
+			return errors.New("only desktop updates accept external artifacts")
 		}
+		artifactPath = opts.artifact
 		version = filepath.Base(filepath.Dir(artifactPath))
 	} else {
 		dl, err := downloadVerifiedUpdate(ctx, opts)
@@ -810,14 +875,39 @@ func applyUpdate(ctx context.Context, opts updateOptions) error {
 				dl.LatestVersion, dl.ArtifactPath, mode)
 		}
 		artifactPath = dl.ArtifactPath
+		opts.digest = dl.SHA256
 		version = dl.LatestVersion
 	}
 
+	fmt.Fprintf(os.Stderr, "Installing version %s for %s (%s)\n", version, component, mode)
 	if opts.waitPID > 0 {
 		waitForProcessExit(ctx, opts.waitPID, 25*time.Second)
 	}
 
-	if err := platformApplyUpdate(ctx, component, mode, artifactPath, opts); err != nil {
+	name, err := expectedAssetName(component, mode, version)
+	if err != nil {
+		return err
+	}
+	if filepath.Base(artifactPath) != name {
+		return fmt.Errorf("unexpected update artifact %q, expected %s", artifactPath, name)
+	}
+	base := ""
+	if isElevated() {
+		base, err = rootUpdateDir()
+		if err != nil {
+			return err
+		}
+	}
+	stage, err := os.MkdirTemp(base, "forward-it-apply-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stage)
+	privatePath := filepath.Join(stage, name)
+	if err := copyVerifiedUpdate(artifactPath, privatePath, opts.digest); err != nil {
+		return err
+	}
+	if err := platformApplyUpdate(ctx, component, mode, privatePath, opts); err != nil {
 		return err
 	}
 
@@ -830,5 +920,34 @@ func applyUpdate(ctx context.Context, opts updateOptions) error {
 		}, func() {})
 	}
 	fmt.Printf("Updated Forward It %s (%s) to %s.\n", component, mode, version)
+	return nil
+}
+
+func copyVerifiedUpdate(src, dest, digest string) error {
+	expected, err := hex.DecodeString(digest)
+	if err != nil || len(expected) != sha256.Size {
+		return errors.New("missing or invalid update SHA-256 from SHA256SUMS")
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(in, maxArtifactBytes+1))
+	closeErr := out.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if n > maxArtifactBytes || subtle.ConstantTimeCompare(h.Sum(nil), expected) != 1 {
+		return fmt.Errorf("update SHA-256 mismatch at apply time for %s", filepath.Base(src))
+	}
 	return nil
 }

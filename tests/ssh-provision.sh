@@ -21,6 +21,7 @@ ssh-keygen -q -t ed25519 -N '' -f "$fixture/host-key"
 cat > "$fixture/bin/systemctl" <<'MOCK'
 #!/usr/bin/env bash
 case "$1" in
+  show) echo 123 ;;
   show-environment|daemon-reload|enable|restart) exit 0 ;;
   is-active) test -f /var/lib/forward-it/relay/frps.json ;;
   stop) exit 0 ;;
@@ -28,6 +29,14 @@ case "$1" in
 esac
 MOCK
 chmod +x "$fixture/bin/systemctl"
+cat > "$fixture/bin/ss" <<'MOCK'
+#!/usr/bin/env bash
+[[ -z "${NO_LISTENER:-}" ]] || exit 0
+echo 'LISTEN 0 128 *:7000 *:* users:(("frps",pid=456,fd=3)) v6only:0'
+MOCK
+printf '#!/bin/sh\necho 456\n' > "$fixture/bin/ps"
+chmod +x "$fixture/bin/ss" "$fixture/bin/ps"
+
 sshd="$(command -v sshd || echo /usr/sbin/sshd)"
 unshare -mn bash -s -- "$fixture" "$sshd" <<'TEST'
 set -euo pipefail
@@ -36,6 +45,9 @@ sshd="$2"
 mount --make-rprivate /
 # Cover the real binary too because login shells can reset PATH.
 mount --bind "$fixture/bin/systemctl" "$(readlink -f "$(command -v systemctl)")"
+for tool in ss ps; do
+  mount --bind "$fixture/bin/$tool" "$(readlink -f "$(command -v "$tool")")"
+done
 mount --bind "$fixture/opt" /opt
 mount --bind "$fixture/varlib" /var/lib
 mount --bind "$fixture/units" /etc/systemd/system

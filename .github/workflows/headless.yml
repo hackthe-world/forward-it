@@ -12,6 +12,9 @@ permissions:
   contents: read
 
 jobs:
+  verify:
+    uses: ./.github/workflows/release-verify.yml
+
   bundle:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -91,7 +94,7 @@ jobs:
         run: bash tests/unified-desktop-install.sh bundle/Forward-It-Linux.sh
 
   release:
-    needs: test
+    needs: [test, verify]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -121,17 +124,16 @@ jobs:
           cd release
           rm -f -- *.tar.gz
           sha256sum *.exe *.deb *.sh > SHA256SUMS
-          ls -l
+          export LC_ALL=C
+          assets="$GITHUB_WORKSPACE/packaging/release-assets.txt"
+          diff -u "$assets" <(printf "%s\n" * | sort)
           if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             while IFS= read -r asset; do
               [[ -n "$asset" ]] || continue
-              case "$asset" in
-                Forward-It-Windows-x64.exe|Forward-It-Linux.sh|Forward-It-Linux-amd64.deb|Forward-It-Linux-arm64.deb|Forward-It-Relay.sh|SHA256SUMS) ;;
-                *)
-                  echo "Removing legacy release asset: $asset"
-                  gh release delete-asset "v$version" "$asset" --repo "$GITHUB_REPOSITORY" --yes
-                  ;;
-              esac
+              if ! grep -Fxq -- "$asset" "$assets"; then
+                echo "Removing legacy release asset: $asset"
+                gh release delete-asset "v$version" "$asset" --repo "$GITHUB_REPOSITORY" --yes
+              fi
             done < <(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
             gh release upload "v$version" * --repo "$GITHUB_REPOSITORY" --clobber
           else
