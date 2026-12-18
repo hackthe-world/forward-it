@@ -3,7 +3,7 @@
 # frps: frp 0.72.0 with mandatory hybrid ML-KEM TLS; see bundled LICENSE-frp.
 set -euo pipefail
 
-script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 payload="$script_dir"
 configuration=""
 relay_host=""
@@ -45,12 +45,19 @@ if (( modes != 1 )); then
   usage >&2
   exit 1
 fi
-for tool in systemctl install getent useradd mktemp; do
+for tool in systemctl install getent useradd mktemp stat grep; do
   command -v "$tool" >/dev/null || { echo "Missing required tool: $tool" >&2; exit 1; }
 done
-scratch="$(mktemp -d)"
+# Keep executable staging separate from the service-owned StateDirectory.
+update_root=/var/lib/forward-it-update
+if [[ ! -e "$update_root" ]]; then mkdir -m 0700 "$update_root"; fi
+if [[ ! -d "$update_root" || -L "$update_root" || "$(stat -c "%u:%a" "$update_root")" != 0:700 ]]; then
+  echo "Unsafe update directory: $update_root must be root-owned with mode 0700." >&2
+  exit 1
+fi
+scratch="$(mktemp -d "$update_root/install.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
-if [[ ! -x "$payload/forwarditd" || ! -x "$payload/frps" || ! -f "$payload/forward-it-relay.service" ]]; then
+if grep -qx "__FORWARD_IT_RELAY_PAYLOAD__" "${BASH_SOURCE[0]}"; then
   for tool in tail base64 tar; do
     command -v "$tool" >/dev/null || { echo "Missing required tool: $tool" >&2; exit 1; }
   done
@@ -69,6 +76,22 @@ if [[ ! -x "$payload/forwarditd" || ! -x "$payload/frps" || ! -f "$payload/forwa
   tail -n "+$((line + 1))" -- "${BASH_SOURCE[0]}" | base64 --decode | tar --no-same-owner -xz -C "$scratch"
   payload="$scratch/$arch"
 fi
+require_root_path() {
+  local path="$1" mode
+  mode="$(stat -c %a -- "$path")"
+  if [[ -L "$path" || "$(stat -c %u -- "$path")" != 0 ]] || (( 8#$mode & 0022 )); then
+    echo "Unsafe relay payload or installation path: $path" >&2
+    exit 1
+  fi
+}
+dir="$payload"
+while [[ "$dir" != / ]]; do
+  require_root_path "$dir"
+  dir="$(dirname -- "$dir")"
+done
+for file in forwarditd frps forward-it-relay.service; do
+  require_root_path "$payload/$file"
+done
 for binary in forwarditd frps; do
   [[ -x "$payload/$binary" ]] || { echo "Missing $binary in relay payload." >&2; exit 1; }
 done
@@ -90,7 +113,9 @@ fi
 if ! getent passwd forward-it >/dev/null; then
   useradd --system --user-group --no-create-home forward-it
 fi
-install -d -m 0755 /opt/forward-it
+require_root_path /opt
+if [[ -e /opt/forward-it || -L /opt/forward-it ]]; then require_root_path /opt/forward-it; fi
+install -d -o root -g root -m 0755 /opt/forward-it
 install -d -o forward-it -g forward-it -m 0700 /var/lib/forward-it
 staged=""
 previous=""

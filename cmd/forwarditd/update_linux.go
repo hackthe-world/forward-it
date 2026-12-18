@@ -40,7 +40,7 @@ func launchDetachedApply(opts updateOptions) error {
 	}
 	args := []string{"update", "apply", "--component", opts.component}
 	if opts.artifact != "" {
-		args = append(args, "--artifact", opts.artifact)
+		args = append(args, "--artifact", opts.artifact, "--sha256", opts.digest)
 	}
 	if opts.dir != "" {
 		args = append(args, "--dir", opts.dir)
@@ -72,6 +72,11 @@ func launchDetachedApply(opts updateOptions) error {
 }
 
 func platformApplyUpdate(ctx context.Context, component, mode, artifactPath string, opts updateOptions) error {
+	if isElevated() {
+		if err := checkRootUpdate(artifactPath); err != nil {
+			return err
+		}
+	}
 	switch mode {
 	case "linux-user":
 		if !strings.HasSuffix(artifactPath, ".sh") {
@@ -103,7 +108,7 @@ func platformApplyUpdate(ctx context.Context, component, mode, artifactPath stri
 
 	case "linux-deb":
 		if !isElevated() {
-			return fmt.Errorf("installing %s requires root privileges; run: sudo apt install %s", filepath.Base(artifactPath), artifactPath)
+			return fmt.Errorf("installing %s requires root privileges", filepath.Base(artifactPath))
 		}
 		cmd := exec.CommandContext(ctx, "apt-get", "install", "-y", "--allow-downgrades", artifactPath)
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -125,33 +130,46 @@ func platformApplyUpdate(ctx context.Context, component, mode, artifactPath stri
 		if !isElevated() {
 			return errors.New("relay server updates must run as root")
 		}
-		if strings.HasSuffix(artifactPath, ".sh") {
-			cmd := exec.CommandContext(ctx, "bash", artifactPath, "--upgrade")
-			if out, err := cmd.CombinedOutput(); err != nil {
-				return fmt.Errorf("run relay updater: %w: %s", err, string(out))
-			}
-			return nil
-		}
-		tmp, err := os.MkdirTemp("", "forward-it-relay-update-*")
-		if err != nil {
-			return err
-		}
-		defer os.RemoveAll(tmp)
-		extracted, err := extractTarGz(artifactPath, tmp)
-		if err != nil {
-			return err
-		}
-		script := filepath.Join(extracted, "install-relay.sh")
-		if _, err := os.Stat(script); err != nil {
-			return fmt.Errorf("update archive missing install-relay.sh: %w", err)
-		}
-		cmd := exec.CommandContext(ctx, "bash", script, "--upgrade")
+		cmd := exec.CommandContext(ctx, "bash", artifactPath, "--upgrade")
 		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("run install-relay.sh --upgrade: %w: %s", err, string(out))
+			return fmt.Errorf("run relay updater: %w: %s", err, string(out))
 		}
 		return nil
 
 	default:
 		return fmt.Errorf("unsupported Linux update mode %q for %q", mode, component)
 	}
+}
+
+const rootUpdatePath = "/var/lib/forward-it-update"
+
+func rootUpdateDir() (string, error) {
+	if err := os.Mkdir(rootUpdatePath, 0700); err != nil && !os.IsExist(err) {
+		return "", err
+	}
+	return rootUpdatePath, checkUpdateMode(rootUpdatePath, os.ModeDir|0700)
+}
+
+func checkUpdateMode(path string, mode os.FileMode) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if info.Sys().(*syscall.Stat_t).Uid != 0 || info.Mode() != mode {
+		return fmt.Errorf("unsafe update path %s: expected root ownership and mode %s", path, mode)
+	}
+	return nil
+}
+
+func checkRootUpdate(path string) error {
+	stage := filepath.Dir(path)
+	if filepath.Dir(stage) != rootUpdatePath || filepath.Clean(path) != path {
+		return fmt.Errorf("unsafe update path outside %s", rootUpdatePath)
+	}
+	for _, dir := range []string{rootUpdatePath, stage} {
+		if err := checkUpdateMode(dir, os.ModeDir|0700); err != nil {
+			return err
+		}
+	}
+	return checkUpdateMode(path, 0600)
 }

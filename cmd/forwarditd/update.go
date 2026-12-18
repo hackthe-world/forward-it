@@ -77,6 +77,7 @@ type updateOptions struct {
 	dir        string
 	installDir string
 	artifact   string
+	digest     string
 	jsonOut    bool
 	force      bool
 	relaunch   bool
@@ -97,6 +98,7 @@ func runUpdateCommand(ctx context.Context, args []string) error {
 	flags.StringVar(&opts.dir, "dir", "", "optional state directory for update-token lookup and staging")
 	flags.StringVar(&opts.installDir, "install-dir", "", "override desktop installation directory")
 	flags.StringVar(&opts.artifact, "artifact", "", "pre-verified artifact path (used by launch-apply)")
+	flags.StringVar(&opts.digest, "sha256", "", "expected digest from release SHA256SUMS")
 	flags.BoolVar(&opts.jsonOut, "json", false, "emit machine-readable JSON")
 	flags.BoolVar(&opts.force, "force", false, "apply even if the latest version is not newer")
 	flags.BoolVar(&opts.relaunch, "relaunch", false, "relaunch desktop app after applying")
@@ -302,16 +304,14 @@ func defaultDesktopAgentDir() (string, error) {
 }
 
 func updateCacheDir(opts updateOptions, component string) (string, error) {
+	if isElevated() {
+		return rootUpdateDir()
+	}
 	if opts.dir != "" {
 		dir := filepath.Join(opts.dir, "updates")
 		return dir, os.MkdirAll(dir, 0700)
 	}
 	switch component {
-	case "relay":
-		dir := "/var/lib/forward-it/updates"
-		if err := os.MkdirAll(dir, 0700); err == nil {
-			return dir, nil
-		}
 	case "headless":
 		dir := "/var/lib/forward-it-agent/updates"
 		if err := os.MkdirAll(dir, 0700); err == nil {
@@ -680,12 +680,6 @@ func downloadVerifiedUpdate(ctx context.Context, opts updateOptions) (updateDown
 		_ = os.Remove(artifactPath)
 		return updateDownloadResult{}, fmt.Errorf("SHA-256 mismatch for %s: expected %s, got %s", check.Asset, expectedDigest, actualDigest)
 	}
-	if mode == "linux-deb" {
-		// Make .deb readable by apt/_apt user during sudo/pkexec apt install.
-		_ = os.Chmod(cacheDir, 0755)
-		_ = os.Chmod(stageDir, 0755)
-		_ = os.Chmod(artifactPath, 0644)
-	}
 
 	return updateDownloadResult{
 		updateCheckResult: check,
@@ -788,11 +782,10 @@ func applyUpdate(ctx context.Context, opts updateOptions) error {
 	var artifactPath string
 	var version string
 	if strings.TrimSpace(opts.artifact) != "" {
-		// Pre-verified artifact handed off from Desktop's verified download step.
-		artifactPath = opts.artifact
-		if _, err := os.Stat(artifactPath); err != nil {
-			return fmt.Errorf("staged update artifact missing: %w", err)
+		if component != "desktop" {
+			return errors.New("only desktop updates accept external artifacts")
 		}
+		artifactPath = opts.artifact
 		version = filepath.Base(filepath.Dir(artifactPath))
 	} else {
 		dl, err := downloadVerifiedUpdate(ctx, opts)
@@ -810,6 +803,7 @@ func applyUpdate(ctx context.Context, opts updateOptions) error {
 				dl.LatestVersion, dl.ArtifactPath, mode)
 		}
 		artifactPath = dl.ArtifactPath
+		opts.digest = dl.SHA256
 		version = dl.LatestVersion
 	}
 
@@ -817,7 +811,30 @@ func applyUpdate(ctx context.Context, opts updateOptions) error {
 		waitForProcessExit(ctx, opts.waitPID, 25*time.Second)
 	}
 
-	if err := platformApplyUpdate(ctx, component, mode, artifactPath, opts); err != nil {
+	name, err := expectedAssetName(component, mode, version)
+	if err != nil {
+		return err
+	}
+	if filepath.Base(artifactPath) != name {
+		return fmt.Errorf("unexpected update artifact %q, expected %s", artifactPath, name)
+	}
+	base := ""
+	if isElevated() {
+		base, err = rootUpdateDir()
+		if err != nil {
+			return err
+		}
+	}
+	stage, err := os.MkdirTemp(base, "forward-it-apply-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stage)
+	privatePath := filepath.Join(stage, name)
+	if err := copyVerifiedUpdate(artifactPath, privatePath, opts.digest); err != nil {
+		return err
+	}
+	if err := platformApplyUpdate(ctx, component, mode, privatePath, opts); err != nil {
 		return err
 	}
 
@@ -830,5 +847,34 @@ func applyUpdate(ctx context.Context, opts updateOptions) error {
 		}, func() {})
 	}
 	fmt.Printf("Updated Forward It %s (%s) to %s.\n", component, mode, version)
+	return nil
+}
+
+func copyVerifiedUpdate(src, dest, digest string) error {
+	expected, err := hex.DecodeString(digest)
+	if err != nil || len(expected) != sha256.Size {
+		return errors.New("missing or invalid update SHA-256 from SHA256SUMS")
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(in, maxArtifactBytes+1))
+	closeErr := out.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if n > maxArtifactBytes || subtle.ConstantTimeCompare(h.Sum(nil), expected) != 1 {
+		return fmt.Errorf("update SHA-256 mismatch at apply time for %s", filepath.Base(src))
+	}
 	return nil
 }

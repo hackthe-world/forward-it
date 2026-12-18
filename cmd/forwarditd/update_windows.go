@@ -71,7 +71,7 @@ func launchDetachedApply(opts updateOptions) error {
 
 	args := []string{"update", "apply", "--component", opts.component, "--install-dir", installDir}
 	if opts.artifact != "" {
-		args = append(args, "--artifact", opts.artifact)
+		args = append(args, "--artifact", opts.artifact, "--sha256", opts.digest)
 	}
 	if opts.dir != "" {
 		args = append(args, "--dir", opts.dir)
@@ -136,4 +136,8 @@ func platformApplyUpdate(ctx context.Context, _ string, mode, artifactPath strin
 		}
 	}
 	return nil
+}
+
+func rootUpdateDir() (string, error) {
+	return "", fmt.Errorf("root updates require Linux")
 }
