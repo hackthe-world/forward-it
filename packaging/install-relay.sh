@@ -45,7 +45,7 @@ if (( modes != 1 )); then
   usage >&2
   exit 1
 fi
-for tool in systemctl install getent useradd mktemp stat grep; do
+for tool in systemctl install getent useradd mktemp stat grep jq ss ps; do
   command -v "$tool" >/dev/null || { echo "Missing required tool: $tool" >&2; exit 1; }
 done
 # Keep executable staging separate from the service-owned StateDirectory.
@@ -110,6 +110,9 @@ else
   fi
   "$payload/forwarditd" relay check --dir "$configuration"
 fi
+config_dir="$configuration"
+if $upgrade; then config_dir=/var/lib/forward-it/relay; fi
+tunnel="$(jq -er '.bindPort | numbers' "$config_dir/frps.json")"
 if ! getent passwd forward-it >/dev/null; then
   useradd --system --user-group --no-create-home forward-it
 fi
@@ -117,39 +120,68 @@ require_root_path /opt
 if [[ -e /opt/forward-it || -L /opt/forward-it ]]; then require_root_path /opt/forward-it; fi
 install -d -o root -g root -m 0755 /opt/forward-it
 install -d -o forward-it -g forward-it -m 0700 /var/lib/forward-it
+state=/var/lib/forward-it/relay
+binaries=/opt/forward-it
+unit=/etc/systemd/system/forward-it-relay.service
+update_service=/etc/systemd/system/forward-it-relay-update.service
+update_timer=/etc/systemd/system/forward-it-relay-update.timer
+service=forward-it-relay
+timer="$service-update.timer"
+files=("$binaries/forwarditd" "$binaries/frps" "$unit")
+was_running=false
+was_enabled=false
+timer_running=false
+timer_enabled=false
+if systemctl is-active --quiet "$service"; then was_running=true; fi
+if systemctl is-enabled --quiet "$service"; then was_enabled=true; fi
+if [[ "$auto_update" == true ]]; then
+  files+=("$update_service" "$update_timer")
+  if systemctl is-active --quiet "$timer"; then timer_running=true; fi
+  if systemctl is-enabled --quiet "$timer"; then timer_enabled=true; fi
+fi
 staged=""
 previous=""
 backup_bins=""
-was_running=false
 swapped=false
-bins_swapped=false
+files_touched=false
+service_touched=false
+enable_attempted=false
+timer_attempted=false
 cleanup() {
-  local result=$?
+  local result=$? file saved
+  # Continue recovery even if one rollback command fails.
+  set +e
   if (( result != 0 )); then
-    systemctl stop forward-it-relay || true
-    if [[ "$swapped" == true ]]; then
-      rm -rf /var/lib/forward-it/relay
-      if [[ -n "$previous" ]]; then mv "$previous" /var/lib/forward-it/relay; fi
+    if $timer_attempted; then
+      if ! $timer_running; then systemctl stop "$timer"; fi
+      if ! $timer_enabled; then systemctl disable "$timer"; fi
     fi
-    if [[ "$bins_swapped" == true && -n "$backup_bins" ]]; then
-      for binary in forwarditd frps; do
-        if [[ -f "$backup_bins/$binary" ]]; then
-          install -m 0755 "$backup_bins/$binary" "/opt/forward-it/$binary.restore"
-          mv -f "/opt/forward-it/$binary.restore" "/opt/forward-it/$binary"
+    if $enable_attempted && ! $was_enabled; then systemctl disable "$service"; fi
+    if $service_touched; then systemctl stop "$service"; fi
+    if $swapped; then
+      rm -rf "$state"
+      if [[ -n "$previous" ]]; then mv "$previous" "$state"; fi
+    fi
+    if $files_touched; then
+      for file in "${files[@]}"; do
+        saved="$backup_bins/${file##*/}"
+        if [[ -e "$saved" || -L "$saved" ]]; then
+          mv -fT "$saved" "$file" || { echo "Recovery failed for $file. Backups in $backup_bins" >&2; keep_backup=true; }
+        else
+          rm -f "$file"
         fi
       done
-      if [[ -f "$backup_bins/forward-it-relay.service" ]]; then
-        install -m 0644 "$backup_bins/forward-it-relay.service" /etc/systemd/system/forward-it-relay.service
-      fi
-      systemctl daemon-reload || true
+      systemctl daemon-reload
     fi
-    if [[ "$was_running" == true ]]; then systemctl restart forward-it-relay || true; fi
+    if $service_touched && $was_running; then systemctl restart "$service"; fi
     echo 'Relay installation failed. Check the error above and the service logs.' >&2
   elif [[ -n "$previous" ]]; then
     rm -rf "$previous"
   fi
-  rm -rf "$staged" "$backup_bins" "$scratch"
+  if ! $keep_backup; then rm -rf "$backup_bins"; fi
+  rm -rf "$staged" "$scratch"
 }
+keep_backup=false
 trap cleanup EXIT
 if [[ "$upgrade" != true ]]; then
   staged="$(mktemp -d /var/lib/forward-it/relay.stage.XXXXXX)"
@@ -164,23 +196,20 @@ if [[ "$upgrade" != true ]]; then
   fi
   chown forward-it:forward-it "$staged"
 fi
-backup_bins="$(mktemp -d /opt/forward-it/.backup.XXXXXX)"
-for binary in forwarditd frps; do
-  if [[ -f "/opt/forward-it/$binary" ]]; then
-    cp -p "/opt/forward-it/$binary" "$backup_bins/$binary"
-  fi
+backup_bins="$(mktemp -d "$binaries/.backup.XXXXXX")"
+for file in "${files[@]}"; do
+  if [[ -e "$file" || -L "$file" ]]; then cp -a "$file" "$backup_bins/"; fi
 done
-if [[ -f /etc/systemd/system/forward-it-relay.service ]]; then
-  cp -p /etc/systemd/system/forward-it-relay.service "$backup_bins/forward-it-relay.service"
-fi
-if systemctl is-active --quiet forward-it-relay; then
-  was_running=true
-  systemctl stop forward-it-relay
-fi
-bins_swapped=true
 for binary in forwarditd frps; do
-  install -m 0755 "$payload/$binary" "/opt/forward-it/$binary.new"
-  mv -f "/opt/forward-it/$binary.new" "/opt/forward-it/$binary"
+  install -m 0755 "$payload/$binary" "$backup_bins/$binary.new"
+done
+if $was_running; then
+  service_touched=true
+  systemctl stop "$service"
+fi
+files_touched=true
+for binary in forwarditd frps; do
+  mv -f "$backup_bins/$binary.new" "$binaries/$binary"
 done
 install -m 0644 "$payload/forward-it-relay.service" /etc/systemd/system/forward-it-relay.service
 if [[ "$upgrade" != true ]]; then
@@ -222,12 +251,40 @@ UNIT
   install -m 0644 "$scratch/relay-update.timer" /etc/systemd/system/forward-it-relay-update.timer
 fi
 systemctl daemon-reload
+enable_attempted=true
 systemctl enable forward-it-relay
 if [[ "$auto_update" == true ]]; then
+  timer_attempted=true
   systemctl enable --now forward-it-relay-update.timer
 fi
-systemctl restart forward-it-relay
-systemctl is-active --quiet forward-it-relay
+service_touched=true
+# frps owns one dual-stack tunnel socket. Public ports open on demand.
+relay_ready() {
+  local main sockets child socket
+  systemctl is-active --quiet "$service" || return 1
+  main="$(systemctl show -p MainPID --value "$service")" || return 1
+  [[ "$main" =~ ^[1-9][0-9]*$ ]] || return 1
+  sockets="$(ss -H -6 -ltnpe "sport = :$tunnel")" || return 1
+  while read -r child; do
+    [[ "$child" =~ ^[0-9]+$ ]] || continue
+    while IFS= read -r socket; do
+      if [[ "$socket" == *"pid=$child,"* && "$socket" == *v6only:0* ]]; then return 0; fi
+    done <<< "$sockets"
+  done < <(ps --ppid "$main" -o pid=)
+  return 1
+}
+ready=false
+if systemctl restart --no-block "$service"; then
+  for attempt in {1..30}; do
+    if relay_ready; then ready=true; break; fi
+    sleep 0.5
+  done
+fi
+if ! $ready; then
+  echo "Relay did not start listening on dual-stack TCP port $tunnel." >&2
+  journalctl -u "$service" -n 30 --no-pager >&2 || true
+  exit 1
+fi
 if [[ "$upgrade" == true ]]; then
   echo 'Upgraded and restarted forward-it-relay (existing keys and pairing preserved).'
 else
