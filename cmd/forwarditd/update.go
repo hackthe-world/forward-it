@@ -471,7 +471,7 @@ func newUpdateHTTPClient(allowLoopbackHTTP bool, timeout time.Duration) *http.Cl
 				Timeout:   15 * time.Second,
 				KeepAlive: 30 * time.Second,
 			}).DialContext,
-			TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12},
+			TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13},
 		},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {

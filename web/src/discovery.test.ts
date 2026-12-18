@@ -37,7 +37,7 @@ test("every page has canonical HTML, a stable Markdown URL and a negotiable vari
   }
   expect(full).toContain("sudo bash Forward-It-Linux.sh --headless");
   expect(full).toContain("sudo bash Forward-It-Relay.sh");
-  expect(full).toContain("X25519MLKEM768");
+  expect(full).toContain("ML-KEM-1024");
   expect(full).toContain("Forward-It-Linux-amd64.deb");
   expect(full).toContain("Forward-It-Linux-arm64.deb");
   expect(full).not.toContain("Forward-It-Headless-Linux.sh");
