@@ -10,6 +10,8 @@ for script in install.sh install-agent.sh install-relay.sh; do
     (
       scratch="$(mktemp -d "$tmp/case.XXXXXXXX")"
       state_root="$scratch"
+      binaries="$scratch"
+      timer=test.timer
       install_root="$scratch"
       update_service="$scratch/generated.service"
       update_timer="$scratch/generated.timer"

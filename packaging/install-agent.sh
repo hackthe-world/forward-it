@@ -71,7 +71,7 @@ if [[ "$uninstall" == true ]]; then
     systemctl disable --now forward-it-agent-update.timer || true
   fi
   systemctl disable --now forward-it-agent
-  rm -f "$unit" "$update_service" "$update_timer" "$binaries/forwarditd" "$binaries/frpc" "$binaries/LICENSE-frp"
+  rm -f "$unit" "$update_service" "$update_timer" "$binaries/forwarditd" "$binaries/frpc" "$binaries/LICENSE-frp" "$binaries/update-settings.json"
   rmdir "$binaries"
   systemctl daemon-reload
   echo "Removed the headless client. Private settings remain in $state."
@@ -149,7 +149,7 @@ timer_enabled=false
 if systemctl is-active --quiet "$service"; then was_running=true; fi
 if systemctl is-enabled --quiet "$service"; then was_enabled=true; fi
 if [[ "$auto_update" == true ]]; then
-  files+=("$update_service" "$update_timer")
+  files+=("$update_service" "$update_timer" "$binaries/update-settings.json")
   if systemctl is-active --quiet "$timer"; then timer_running=true; fi
   if systemctl is-enabled --quiet "$timer"; then timer_enabled=true; fi
 fi

@@ -84,7 +84,7 @@ trap cleanup EXIT
 "$fixture/forwarditd" relay init --dir "$fixture/relay" --host 127.0.0.1 --ports 20000-20100
 script="$fixture/client/Forward-It-Linux.sh"
 touch "$FORWARD_IT_TEST_FAIL"
-if bash "$script" --headless --pairing "$fixture/relay/pairing.json"; then echo 'Expected first restart failure' >&2; exit 1; fi
+if bash "$script" --headless --auto-update --pairing "$fixture/relay/pairing.json"; then echo 'Expected first restart failure' >&2; exit 1; fi
 test ! -f "$FORWARD_IT_TEST_FAIL"
 test ! -f "$FORWARD_IT_TEST_FAIL.timer"
 test -z "$(find "$fixture/units" "$fixture/opt" "$fixture/varlib" ! -type d -print)"
@@ -94,6 +94,9 @@ bash "$script" --headless --pairing "$fixture/relay/pairing.json" --name 'Home "
 state=/var/lib/forward-it-agent/agent
 unit=/etc/systemd/system/forward-it-agent.service
 grep -q '^User=forward-it-agent$' "$unit"
+test ! -e /etc/systemd/system/forward-it-agent-update.timer
+test ! -e /opt/forward-it-agent/update-settings.json
+bash "$script" --headless --auto-update
 test -f /etc/systemd/system/forward-it-agent-update.service
 test -f /etc/systemd/system/forward-it-agent-update.timer
 test "$(stat -c %a "$state")" = 700
