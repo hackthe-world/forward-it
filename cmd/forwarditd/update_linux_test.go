@@ -17,10 +17,10 @@ func TestUpdateRejectsReplacedArtifact(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts := updateOptions{
-		component: "desktop",
+		component:  "desktop",
 		authorized: true,
-		artifact:  path,
-		digest:    fmt.Sprintf("%x", sha256.Sum256(data)),
+		artifact:   path,
+		digest:     fmt.Sprintf("%x", sha256.Sum256(data)),
 	}
 	if err := os.WriteFile(path, []byte("exit 0"), 0600); err != nil {
 		t.Fatal(err)
