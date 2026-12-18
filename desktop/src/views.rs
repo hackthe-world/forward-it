@@ -1085,17 +1085,9 @@ impl Desktop {
                                             .clicked()
                                         {
                                             self.submit(
-                                                Job::InstallDebUpdate(dl.artifact_path.clone().into()),
+                                                Job::InstallDebUpdate(dl.clone()),
                                                 "Installing .deb package…",
                                             );
-                                        }
-                                        let cmd = format!("sudo apt install {}", dl.artifact_path);
-                                        if ui
-                                            .add(StyledButton::ink("Copy apt command").small())
-                                            .clicked()
-                                        {
-                                            ui.ctx().copy_text(cmd.clone());
-                                            self.set_notice("Command copied", cmd);
                                         }
                                     } else if ui
                                         .add_enabled(

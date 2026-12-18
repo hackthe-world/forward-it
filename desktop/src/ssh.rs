@@ -639,10 +639,10 @@ pub fn install(setup: Setup) -> Result<PathBuf> {
 umask 077
 case "$(uname -m)" in x86_64) arch=amd64;; aarch64|arm64) arch=arm64;; *) echo 'Unsupported server CPU.' >&2; exit 1;; esac
 [ "$arch" = {} ] || {{ echo 'Server CPU changed. Review setup again.' >&2; exit 1; }}
-work=$(mktemp -d /tmp/forward-it.XXXXXXXXXX)
-trap 'rm -rf "$work"' EXIT HUP INT TERM
-tar -xf - -C "$work"
 if [ "$(id -u)" = 0 ]; then elevate=''; else sudo -n true || {{ echo 'Use root or an SSH user with passwordless sudo for automatic setup.' >&2; exit 1; }}; elevate='sudo -n'; fi
+work=$($elevate mktemp -d /var/lib/forward-it.XXXXXXXXXX)
+trap '$elevate rm -rf "$work"' EXIT HUP INT TERM
+$elevate tar --no-same-owner -xf - -C "$work"
 existing=no
 if $elevate test -e /var/lib/forward-it/relay/frps.json; then existing=yes; fi
 [ "$existing" = {} ] || {{ echo 'Relay configuration changed. Review setup again.' >&2; exit 1; }}
@@ -705,10 +705,10 @@ pub fn upgrade(previous: Check) -> Result<String> {
 umask 077
 case "$(uname -m)" in x86_64) arch=amd64;; aarch64|arm64) arch=arm64;; *) echo 'Unsupported server CPU.' >&2; exit 1;; esac
 [ "$arch" = {} ] || {{ echo 'Server CPU changed. Review setup again.' >&2; exit 1; }}
-work=$(mktemp -d /tmp/forward-it.XXXXXXXXXX)
-trap 'rm -rf "$work"' EXIT HUP INT TERM
-tar -xf - -C "$work"
 if [ "$(id -u)" = 0 ]; then elevate=''; else sudo -n true || {{ echo 'Use root or an SSH user with passwordless sudo for automatic setup.' >&2; exit 1; }}; elevate='sudo -n'; fi
+work=$($elevate mktemp -d /var/lib/forward-it.XXXXXXXXXX)
+trap '$elevate rm -rf "$work"' EXIT HUP INT TERM
+$elevate tar --no-same-owner -xf - -C "$work"
 $elevate test -e /var/lib/forward-it/relay/frps.json || {{ echo 'No existing relay configuration found.' >&2; exit 1; }}
 $elevate bash "$work/install-relay.sh" --upgrade
 "#,
