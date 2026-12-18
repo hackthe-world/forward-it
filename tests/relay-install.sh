@@ -6,7 +6,7 @@ trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture"/{bin,opt,varlib,units}
 # The user namespace must not traverse runner-owned private parent directories.
 if [[ -d "$payload" ]]; then
-  cp -a "$payload" "$fixture/payload"
+  cp -a --no-preserve=ownership "$payload" "$fixture/payload"
   installer="$fixture/payload/install-relay.sh"
 elif [[ -f "$payload" ]]; then
   install -m 0755 "$payload" "$fixture/Forward-It-Relay.sh"

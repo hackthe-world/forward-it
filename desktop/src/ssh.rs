@@ -1084,6 +1084,9 @@ mod tests {
         check(&host).unwrap(); // The app pin verifies a previously unknown host.
         // A changed key in OpenSSH's own known_hosts must still fail closed even when an app pin exists.
         let bogus_key = reviewed_keys
+            .lines()
+            .find(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
+            .expect("ssh-keyscan must return a host key")
             .split_whitespace()
             .next()
             .unwrap();
