@@ -1,0 +1,6 @@
+Forward-It-Linux-amd64.deb
+Forward-It-Linux-arm64.deb
+Forward-It-Linux.sh
+Forward-It-Relay.sh
+Forward-It-Windows-x64.exe
+SHA256SUMS
