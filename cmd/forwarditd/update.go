@@ -82,6 +82,50 @@ type updateOptions struct {
 	force      bool
 	relaunch   bool
 	waitPID    int
+	authorized bool
+	expected   string
+}
+
+func automaticUpdatesEnabled(opts updateOptions) bool {
+	component, _, _, err := resolveComponentAndMode(opts.component)
+	if err != nil {
+		return false
+	}
+	var root string
+	switch component {
+	case "headless":
+		root = "/opt/forward-it-agent"
+	case "relay":
+		root = "/opt/forward-it"
+	case "desktop":
+		dir := opts.dir
+		if dir == "" {
+			dir, err = defaultDesktopAgentDir()
+			if err != nil {
+				return false
+			}
+		}
+		root = filepath.Dir(dir)
+	default:
+		return false
+	}
+	data, err := os.ReadFile(filepath.Join(root, "update-settings.json"))
+	var prefs struct {
+		AutoUpdate bool `json:"autoUpdate"`
+	}
+	return err == nil && json.Unmarshal(data, &prefs) == nil && prefs.AutoUpdate
+}
+
+// Legacy units ran plain "update apply". A terminal can also inherit
+// INVOCATION_ID, so identify the actual update service when procfs is available.
+func legacyUpdateService(cgroup string) bool {
+	for _, line := range strings.Split(cgroup, "\n") {
+		switch filepath.Base(line) {
+		case "forward-it-desktop-update.service", "forward-it-agent-update.service", "forward-it-relay-update.service":
+			return true
+		}
+	}
+	return false
 }
 
 func runUpdateCommand(ctx context.Context, args []string) error {
@@ -91,6 +135,8 @@ func runUpdateCommand(ctx context.Context, args []string) error {
 	sub := args[1]
 	flags := flag.NewFlagSet("update "+sub, flag.ContinueOnError)
 	opts := updateOptions{}
+	scheduled := flags.Bool("scheduled", false, "require persisted automatic update consent")
+	flags.StringVar(&opts.expected, "expected-version", "", "only download this reviewed version")
 	flags.StringVar(&opts.component, "component", "auto", "target component: auto, desktop, headless, or relay")
 	flags.StringVar(&opts.repo, "repo", envOr("FORWARD_IT_UPDATE_REPO", defaultUpdateRepo), "GitHub owner/repo for releases")
 	flags.StringVar(&opts.apiURL, "api-url", os.Getenv("FORWARD_IT_UPDATE_API_URL"), "override latest release API URL")
@@ -114,6 +160,12 @@ func runUpdateCommand(ctx context.Context, args []string) error {
 		return fmt.Errorf("unexpected argument %q", flags.Arg(0))
 	}
 
+	// Older systemd units ran plain "update apply" without --scheduled.
+	legacyTimer := sub == "apply" && opts.artifact == "" && os.Getenv("INVOCATION_ID") != ""
+	if (*scheduled || legacyTimer) && !automaticUpdatesEnabled(opts) {
+		return nil
+	}
+
 	switch sub {
 	case "check":
 		res, err := checkForUpdate(ctx, opts)
@@ -131,15 +183,21 @@ func runUpdateCommand(ctx context.Context, args []string) error {
 		})
 
 	case "download":
+		opts.authorized = true
 		res, err := downloadVerifiedUpdate(ctx, opts)
 		if err != nil {
 			return err
 		}
 		return printUpdateOutput(opts.jsonOut, res, func() {
+			if res.ArtifactPath == "" {
+				fmt.Printf("No update available for %s (%s).\n", res.Component, res.CurrentVersion)
+				return
+			}
 			fmt.Printf("Verified %s (%s) at %s\n", res.Asset, res.SHA256[:12], res.ArtifactPath)
 		})
 
 	case "apply":
+		opts.authorized = true
 		return withUpdateLock(opts, func() error {
 			return applyUpdate(ctx, opts)
 		})
@@ -626,6 +684,9 @@ func parseSHA256Sums(content []byte) (map[string]string, error) {
 }
 
 func downloadVerifiedUpdate(ctx context.Context, opts updateOptions) (updateDownloadResult, error) {
+	if !opts.authorized {
+		return updateDownloadResult{}, errors.New("update download requires explicit authorization")
+	}
 	component, mode, canAutoApply, err := resolveComponentAndMode(opts.component)
 	if err != nil {
 		return updateDownloadResult{}, err
@@ -639,9 +700,13 @@ func downloadVerifiedUpdate(ctx context.Context, opts updateOptions) (updateDown
 	if err != nil {
 		return updateDownloadResult{}, err
 	}
+	if opts.expected != "" && check.LatestVersion != opts.expected {
+		return updateDownloadResult{}, errors.New("release changed, check for updates again before installing")
+	}
 	if !check.UpdateAvailable && !opts.force {
 		return updateDownloadResult{updateCheckResult: check}, nil
 	}
+	fmt.Fprintf(os.Stderr, "Downloading %s for %s (%s), version %s\n", check.Asset, component, mode, check.LatestVersion)
 
 	cacheDir, err := updateCacheDir(opts, component)
 	if err != nil {
@@ -774,6 +839,9 @@ func extractTarGz(archivePath, destDir string) (string, error) {
 }
 
 func applyUpdate(ctx context.Context, opts updateOptions) error {
+	if !opts.authorized {
+		return errors.New("update installation requires explicit authorization")
+	}
 	component, mode, canAutoApply, err := resolveComponentAndMode(opts.component)
 	if err != nil {
 		return err
@@ -807,6 +875,7 @@ func applyUpdate(ctx context.Context, opts updateOptions) error {
 		version = dl.LatestVersion
 	}
 
+	fmt.Fprintf(os.Stderr, "Installing version %s for %s (%s)\n", version, component, mode)
 	if opts.waitPID > 0 {
 		waitForProcessExit(ctx, opts.waitPID, 25*time.Second)
 	}

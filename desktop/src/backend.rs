@@ -61,7 +61,7 @@ pub struct UpdatePreferences {
 
 impl Default for UpdatePreferences {
     fn default() -> Self {
-        Self { auto_update: true }
+        Self { auto_update: false }
     }
 }
 
@@ -250,6 +250,17 @@ pub fn save_update_prefs(dir: &Path, prefs: &UpdatePreferences) -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn desktop_updates_require_persisted_opt_in() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("agent");
+    assert!(!load_update_prefs(&dir).auto_update);
+    for auto_update in [true, false] {
+        save_update_prefs(&dir, &UpdatePreferences { auto_update }).unwrap();
+        assert_eq!(load_update_prefs(&dir).auto_update, auto_update);
+    }
+}
+
 pub fn check_update(dir: &Path) -> Result<UpdateCheck> {
     let out = daemon(
         &[
@@ -266,11 +277,13 @@ pub fn check_update(dir: &Path) -> Result<UpdateCheck> {
     Ok(serde_json::from_slice(&out)?)
 }
 
-pub fn download_update(dir: &Path) -> Result<UpdateDownload> {
+pub fn download_update(dir: &Path, version: &str) -> Result<UpdateDownload> {
     let out = daemon(
         &[
             "update".into(),
             "download".into(),
+            "--expected-version".into(),
+            version.into(),
             "--component".into(),
             "desktop".into(),
             "--dir".into(),
