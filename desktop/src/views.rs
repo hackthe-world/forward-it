@@ -984,7 +984,11 @@ impl Desktop {
 
     fn updates_card(&mut self, ui: &mut Ui) {
         let info = self.update_info.clone();
-        let staged = self.staged_update.clone();
+        let staged = self.staged_update.as_ref().filter(|download| {
+            info.as_ref().is_some_and(|check| {
+                check.latest_version == download.check.latest_version
+            })
+        }).cloned();
         let checking = self.update_checking;
         let applying = self.update_applying.clone();
         let busy = self.busy.is_some() || checking || applying.is_some();
@@ -1052,7 +1056,7 @@ impl Desktop {
                                 });
                                 ui.label(
                                     RichText::new(format!(
-                                        "Release asset {} verified with SHA256SUMS from GitHub Releases.",
+                                        "Desktop asset {} will be verified with SHA256SUMS from GitHub Releases.",
                                         info.asset
                                     ))
                                     .size(12.5)
@@ -1065,16 +1069,13 @@ impl Desktop {
                                             .add_enabled(
                                                 !busy,
                                                 StyledButton::primary(&format!(
-                                                    "Install v{} now",
+                                                    "Download and install v{}",
                                                     info.latest_version
                                                 )),
                                             )
                                             .clicked()
                                         {
-                                            self.start_update_download(
-                                                info.latest_version.clone(),
-                                                false,
-                                            );
+                                            self.start_update_download(info.latest_version.clone());
                                         }
                                     } else if let Some(dl) = staged.as_ref() {
                                         if ui
@@ -1107,10 +1108,7 @@ impl Desktop {
                                         )
                                         .clicked()
                                     {
-                                        self.start_update_download(
-                                            info.latest_version.clone(),
-                                            false,
-                                        );
+                                        self.start_update_download(info.latest_version.clone());
                                     }
                                     if !info.release_url.is_empty() {
                                         ui.hyperlink_to(
@@ -1166,13 +1164,21 @@ impl Desktop {
                             ui.label(RichText::new(err).size(12.0).color(theme::MUTED));
                         }
 
-                        let before = self.update_prefs.auto_update;
-                        ui.checkbox(
-                            &mut self.update_prefs.auto_update,
-                            "Automatically upgrade this desktop app as soon as a new release is published",
-                        );
-                        if self.update_prefs.auto_update != before {
-                            let _ = crate::backend::save_update_prefs(&self.dir, &self.update_prefs);
+                        #[cfg(target_os = "linux")]
+                        if dirs::config_dir().is_some_and(|dir| {
+                            dir.join("systemd/user/forward-it-desktop-update.timer").is_file()
+                        }) {
+                            let before = self.update_prefs.auto_update;
+                            ui.checkbox(
+                                &mut self.update_prefs.auto_update,
+                                "Allow the Linux update timer to install desktop updates",
+                            );
+                            if self.update_prefs.auto_update != before {
+                                if let Err(err) = crate::backend::save_update_prefs(&self.dir, &self.update_prefs) {
+                                    self.update_prefs.auto_update = before;
+                                    self.set_error(format!("Could not save update settings: {err}"));
+                                }
+                            }
                         }
                     });
             });

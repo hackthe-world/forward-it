@@ -7,7 +7,7 @@ pairing=""
 forwards=""
 application="Home server"
 uninstall=false
-auto_update=true
+auto_update=false
 protocols=()
 mappings=()
 usage() {
@@ -19,7 +19,8 @@ Usage: sudo bash Forward-It-Linux.sh --headless --pairing pairing.json [options]
   --udp PUBLIC=IP:PORT        Add a UDP port mapping; repeat for more ports
   --both PUBLIC=IP:PORT       Forward the same public port over TCP and UDP
   --forwards FILE             Import a complete forwards.json instead
-  --no-auto-update            Skip enabling the daily auto-update timer
+  --auto-update               Enable the daily update timer
+  --no-auto-update            Keep manual updates (default)
   --uninstall                 Remove the service and binaries; preserve settings
 
 Examples:
@@ -39,6 +40,7 @@ while (( $# )); do
   case "$1" in
     --help|-h) usage; exit 0 ;;
     --uninstall) uninstall=true; shift ;;
+    --auto-update) auto_update=true; shift ;;
     --no-auto-update) auto_update=false; shift ;;
     --pairing|--forwards|--name|--tcp|--udp|--both)
       (( $# >= 2 )) || { usage >&2; exit 1; }
@@ -214,6 +216,7 @@ WantedBy=multi-user.target
 UNIT
 install -m 0644 "$scratch/unit" "$unit"
 if [[ "$auto_update" == true ]]; then
+  printf '%s\n' '{"autoUpdate":true}' > /opt/forward-it-agent/update-settings.json
   cat > "$scratch/update.service" <<'UNIT'
 [Unit]
 Description=Update Forward It headless client
@@ -222,7 +225,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/opt/forward-it-agent/forwarditd update apply --component headless
+ExecStart=/opt/forward-it-agent/forwarditd update apply --scheduled --component headless
 TimeoutStartSec=5min
 PrivateTmp=yes
 UNIT
