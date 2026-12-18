@@ -26,8 +26,27 @@ stop_client() {
     rm -f "$FORWARD_IT_TEST_PID"
   fi
 }
+unit="${!#}"
+enabled="$FORWARD_IT_TEST_FAIL.$unit.enabled"
+timer="$FORWARD_IT_TEST_FAIL.timer"
 case "$1" in
-  show-environment|daemon-reload|enable) ;;
+  is-enabled) test -f "$enabled"; exit $? ;;
+  enable)
+    touch "$enabled"
+    if [[ "$unit" == *.timer ]]; then touch "$timer"; fi
+    exit 0 ;;
+  disable)
+    rm -f "$enabled"
+    if [[ "$unit" == *.timer ]]; then rm -f "$timer"; exit 0; fi
+    if [[ "$2" != --now ]]; then exit 0; fi ;;
+  is-active)
+    if [[ "$unit" == *.timer ]]; then test -f "$timer"; exit $?; fi ;;
+  stop)
+    touch "$FORWARD_IT_TEST_FAIL.stopped"
+    if [[ "$unit" == *.timer ]]; then rm -f "$timer"; exit 0; fi ;;
+esac
+case "$1" in
+  show-environment|daemon-reload) ;;
   is-active) [[ -f "$FORWARD_IT_TEST_PID" ]] && kill -0 "$(cat "$FORWARD_IT_TEST_PID")" 2>/dev/null ;;
   stop) stop_client ;;
   disable) stop_client ;;
@@ -64,6 +83,12 @@ cleanup() {
 trap cleanup EXIT
 "$fixture/forwarditd" relay init --dir "$fixture/relay" --host 127.0.0.1 --ports 20000-20100
 script="$fixture/client/Forward-It-Linux.sh"
+touch "$FORWARD_IT_TEST_FAIL"
+if bash "$script" --headless --pairing "$fixture/relay/pairing.json"; then echo 'Expected first restart failure' >&2; exit 1; fi
+test ! -f "$FORWARD_IT_TEST_FAIL"
+test ! -f "$FORWARD_IT_TEST_FAIL.timer"
+test -z "$(find "$fixture/units" "$fixture/opt" "$fixture/varlib" ! -type d -print)"
+test -z "$(find "$fixture" -maxdepth 1 -name '*.enabled' -print)"
 bash "$script" --headless --pairing "$fixture/relay/pairing.json" --name 'Home "game" server' \
   --both '20000=127.0.0.1:7777' --udp '20001=[::1]:2456'
 state=/var/lib/forward-it-agent/agent
