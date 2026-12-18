@@ -34,8 +34,8 @@ enum Job {
     Status,
     CheckUpdate { silent: bool },
     DownloadUpdate { auto_triggered: bool },
-    LaunchApplyUpdate(PathBuf),
-    InstallDebUpdate(PathBuf),
+    LaunchApplyUpdate(UpdateDownload),
+    InstallDebUpdate(UpdateDownload),
     SaveForward(Option<String>, Value),
     SetEnabled(String, bool),
     Remove(String),
@@ -473,7 +473,7 @@ impl Desktop {
                 }) => {
                     let version = download.check.latest_version.clone();
                     let can_auto = download.check.can_auto_apply;
-                    let artifact = PathBuf::from(&download.artifact_path);
+                    let artifact = download.clone();
                     self.staged_update = Some(download);
                     if can_auto {
                         self.update_applying = Some(format!("Installing v{version}…"));
