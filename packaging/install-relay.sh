@@ -10,16 +10,17 @@ relay_host=""
 tunnel=7000
 ports=20000-20100
 upgrade=false
-auto_update=true
+auto_update=false
 usage() {
-  echo 'Usage: sudo bash Forward-It-Relay.sh --host relay.example.com [--tunnel-port 7000] [--ports 20000-20100] [--no-auto-update]'
-  echo '   or: sudo bash Forward-It-Relay.sh --config /path/to/export [--no-auto-update]'
-  echo '   or: sudo bash Forward-It-Relay.sh --upgrade [--no-auto-update]'
+  echo 'Usage: sudo bash Forward-It-Relay.sh --host relay.example.com [--tunnel-port 7000] [--ports 20000-20100] [--auto-update | --no-auto-update]'
+  echo '   or: sudo bash Forward-It-Relay.sh --config /path/to/export [--auto-update | --no-auto-update]'
+  echo '   or: sudo bash Forward-It-Relay.sh --upgrade [--auto-update | --no-auto-update]'
 }
 while (( $# )); do
   case "$1" in
     --help|-h) usage; exit 0 ;;
     --upgrade) upgrade=true; shift ;;
+    --auto-update) auto_update=true; shift ;;
     --no-auto-update) auto_update=false; shift ;;
     --config|--host|--tunnel-port|--ports)
       if (( $# < 2 )); then usage >&2; exit 1; fi
@@ -168,6 +169,7 @@ if [[ "$upgrade" != true ]]; then
   mv "$staged" /var/lib/forward-it/relay
 fi
 if [[ "$auto_update" == true ]]; then
+  printf '%s\n' '{"autoUpdate":true}' > /opt/forward-it/update-settings.json
   cat > "$scratch/relay-update.service" <<'UNIT'
 [Unit]
 Description=Update Forward It relay
@@ -176,7 +178,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/opt/forward-it/forwarditd update apply --component relay
+ExecStart=/opt/forward-it/forwarditd update apply --scheduled --component relay
 TimeoutStartSec=5min
 PrivateTmp=yes
 UNIT

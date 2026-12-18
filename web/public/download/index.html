@@ -48,7 +48,7 @@
   <div class="wrap">
     <header class="d-pagehead">
       <h1>Download Forward It 0.5.2</h1>
-      <p class="t-lead">Free for Windows 10 and 11 and for Linux on x86_64 and ARM64. Desktop, headless client, and relay server installs verify and apply updates automatically from GitHub Releases.</p>
+      <p class="t-lead">Free for Windows 10 and 11 and for Linux on x86_64 and ARM64. Updates are manual by default. Linux per-user, headless and relay installs can opt in to automatic updates with <code>--auto-update</code>.</p>
     </header>
 
     <div class="d-tabs d-dl-tabs" data-tabs>
@@ -91,7 +91,7 @@
           <div class="d-dl-row" role="row" id="server">
             <span role="cell" class="d-dl-os">Linux VPS relay<small>x86_64 + ARM64 · one installer</small></span>
             <span role="cell"><a href="https://github.com/hackthe-world/forward-it/releases/latest/download/Forward-It-Relay.sh"><code>Forward-It-Relay.sh</code></a></span>
-            <span role="cell"><code>sudo bash Forward-It-Relay.sh --host relay.example.com --tunnel-port 7000 --ports 20000-20100</code><small>Standalone static relay installer for dual-stack (IPv4 + IPv6) Linux servers with systemd. Installs <code>/opt/forward-it</code>, starts <code>forward-it-relay</code>, and enables daily verified updates. Pass <code>--config ./forward-it-relay</code> for exported files or <code>--upgrade</code> to update binaries in place.</small></span>
+            <span role="cell"><code>sudo bash Forward-It-Relay.sh --host relay.example.com --tunnel-port 7000 --ports 20000-20100</code><small>Standalone static relay installer for dual-stack (IPv4 + IPv6) Linux servers with systemd. Installs <code>/opt/forward-it</code> and starts <code>forward-it-relay</code>. Pass <code>--config ./forward-it-relay</code> for exported files or <code>--upgrade</code> to update binaries in place.</small></span>
           </div>
         </div>
         <div class="d-cmd d-dl-cmd">
