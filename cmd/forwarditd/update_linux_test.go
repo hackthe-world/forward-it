@@ -18,6 +18,7 @@ func TestUpdateRejectsReplacedArtifact(t *testing.T) {
 	}
 	opts := updateOptions{
 		component: "desktop",
+		authorized: true,
 		artifact:  path,
 		digest:    fmt.Sprintf("%x", sha256.Sum256(data)),
 	}
