@@ -278,7 +278,7 @@ impl Desktop {
                             ));
                             ui.label(
                                 RichText::new(
-                                    "Updates /opt/forward-it binaries and enables daily auto-updates while preserving existing TLS certificates, token, and all paired machines.",
+                                    "Updates /opt/forward-it binaries while preserving existing TLS certificates, token, and all paired machines.",
                                 )
                                 .size(12.5)
                                 .color(theme::MUTED),
