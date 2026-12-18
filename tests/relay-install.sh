@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 payload="$(realpath "${1:?Pass the extracted Linux archive directory or standalone Forward-It-Relay.sh}")"
-fixture="$(mktemp -d)"
+fixture="$(mktemp -d /run/forward-it-test.XXXXXXXX)"
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture"/{bin,opt,varlib,units}
 # The user namespace must not traverse runner-owned private parent directories.
@@ -100,7 +100,7 @@ export PATH="$fixture/bin:$PATH"
 export FORWARD_IT_TEST_ACTIVE="$fixture/active"
 export FORWARD_IT_TEST_FAIL="$fixture/fail"
 touch "$FORWARD_IT_TEST_FAIL"
-if bash "$installer" --host 127.0.0.1; then echo 'Expected first restart failure' >&2; exit 1; fi
+if bash "$installer" --auto-update --host 127.0.0.1; then echo 'Expected first restart failure' >&2; exit 1; fi
 test ! -f "$FORWARD_IT_TEST_FAIL"
 test ! -f "$FORWARD_IT_TEST_FAIL.timer"
 test -z "$(find "$fixture/units" "$fixture/opt" "$fixture/varlib" ! -type d -print)"
@@ -108,6 +108,9 @@ test -z "$(find "$fixture" -maxdepth 1 -name '*.enabled' -print)"
 bash "$installer" --host 127.0.0.1
 /opt/forward-it/forwarditd relay check --dir /var/lib/forward-it/relay
 test -f /etc/systemd/system/forward-it-relay.service
+test ! -e /etc/systemd/system/forward-it-relay-update.timer
+test ! -e /opt/forward-it/update-settings.json
+bash "$installer" --upgrade --auto-update
 test -f /etc/systemd/system/forward-it-relay-update.service
 test -f /etc/systemd/system/forward-it-relay-update.timer
 test "$(stat -c %a /var/lib/forward-it/relay/relay.key)" = 600
@@ -122,14 +125,14 @@ for injection in install:relay.stage. cp:.backup.; do
   test -f "$FORWARD_IT_TEST_ACTIVE"
 done
 echo '# old timer' >> /etc/systemd/system/forward-it-relay-update.timer
-if NO_LISTENER=1 bash "$installer" --upgrade; then exit 1; fi
+if NO_LISTENER=1 bash "$installer" --upgrade --auto-update; then exit 1; fi
 test -f "$FORWARD_IT_TEST_FAIL.journal"
 test -f "$FORWARD_IT_TEST_ACTIVE"
 grep -q 'old timer' /etc/systemd/system/forward-it-relay-update.timer
 systemctl is-enabled forward-it-relay-update.timer
 systemctl is-active forward-it-relay-update.timer
 touch "$FORWARD_IT_TEST_FAIL"
-if bash "$installer" --host 127.0.0.1 --tunnel-port 7001; then
+if bash "$installer" --auto-update --host 127.0.0.1 --tunnel-port 7001; then
   echo 'Expected a failed service restart' >&2
   exit 1
 fi

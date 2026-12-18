@@ -136,7 +136,7 @@ timer_enabled=false
 if systemctl is-active --quiet "$service"; then was_running=true; fi
 if systemctl is-enabled --quiet "$service"; then was_enabled=true; fi
 if [[ "$auto_update" == true ]]; then
-  files+=("$update_service" "$update_timer")
+  files+=("$update_service" "$update_timer" "$binaries/update-settings.json")
   if systemctl is-active --quiet "$timer"; then timer_running=true; fi
   if systemctl is-enabled --quiet "$timer"; then timer_enabled=true; fi
 fi
