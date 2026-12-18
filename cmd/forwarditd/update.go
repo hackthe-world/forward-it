@@ -161,7 +161,11 @@ func runUpdateCommand(ctx context.Context, args []string) error {
 	}
 
 	// Older systemd units ran plain "update apply" without --scheduled.
-	legacyTimer := sub == "apply" && opts.artifact == "" && os.Getenv("INVOCATION_ID") != ""
+	legacyTimer := false
+	if runtime.GOOS == "linux" && sub == "apply" && opts.artifact == "" && !*scheduled {
+		cgroup, err := os.ReadFile("/proc/self/cgroup")
+		legacyTimer = legacyUpdateService(string(cgroup)) || (err != nil && os.Getenv("INVOCATION_ID") != "")
+	}
 	if (*scheduled || legacyTimer) && !automaticUpdatesEnabled(opts) {
 		return nil
 	}
