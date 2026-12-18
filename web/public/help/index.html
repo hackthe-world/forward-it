@@ -82,6 +82,7 @@
 
       <h2 class="d-faq-title-2">Questions</h2>
       <div class="d-qa">
+        <details name="faq"><summary>Do I need OpenSSH Client?</summary><p>Built-in SSH is the default for relay setup. Choose a Forward It key, an identity file or an agent. System ssh is optional for aliases and jump hosts. Verify the SHA256 fingerprint with your provider before trusting a new host.</p></details>
         <details name="faq"><summary>Do I need to open ports on my home router?</summary><p>No. Your machine connects out to the VPS. Only the VPS needs open ports.</p></details>
         <details name="faq"><summary>Is there a hosted relay I can use instead of a VPS?</summary><p>No. Forward It is self-hosted only. You run the relay, and traffic flows between your VPS and your machine without touching any server of ours.</p></details>
         <details name="faq"><summary>What does it cost?</summary><p>Forward It is free. You pay your VPS provider. Watch the plan's bandwidth allowance, because every byte your players send and receive passes through the VPS twice: in from them and out to you.</p></details>
