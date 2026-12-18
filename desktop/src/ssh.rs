@@ -44,7 +44,16 @@ pub struct Setup {
     pub replace: bool,
 }
 
-fn output(mut command: Command, input: Option<File>, seconds: u64) -> Result<String> {
+fn output(command: Command, input: Option<File>, seconds: u64) -> Result<String> {
+    command_output(command, input, seconds, false)
+}
+
+fn command_output(
+    mut command: Command,
+    input: Option<File>,
+    seconds: u64,
+    key_lookup: bool,
+) -> Result<String> {
     // File-backed output prevents a full pipe from deadlocking the UI worker.
     let stdout = tempfile::tempfile()?;
     let stderr = tempfile::tempfile()?;
@@ -79,7 +88,11 @@ fn output(mut command: Command, input: Option<File>, seconds: u64) -> Result<Str
     }
     let out = read(stdout)?;
     let err = read(stderr)?;
-    if !status.success() {
+    // ssh-keygen -F reports a missing entry with a silent exit 1.
+    if key_lookup && status.code() == Some(1) && out.is_empty() && err.is_empty() {
+        return Ok(String::new());
+    }
+    if !status.success() || (key_lookup && (!err.is_empty() || out.trim().is_empty())) {
         return Err(format!(
             "SSH setup failed: {}",
             if err.trim().is_empty() {
@@ -267,19 +280,21 @@ fn parse_known_hosts_line(value: &str) -> Vec<PathBuf> {
     if single.is_file() {
         return vec![single];
     }
-    let split: Vec<PathBuf> = split_known_hosts_tokens(trimmed)
+    // Preserve inaccessible paths so metadata errors reach the trust decision.
+    let paths: Vec<_> = split_known_hosts_tokens(trimmed)
         .into_iter()
         .map(expand_tilde)
-        .filter(|path| path.is_file())
         .collect();
-    if !split.is_empty() {
-        return split;
+    if paths
+        .iter()
+        .any(|path| !matches!(path.try_exists(), Ok(false)) || path.is_symlink())
+    {
+        return paths;
     }
     trimmed
         .split_whitespace()
         .filter(|part| !part.eq_ignore_ascii_case("none"))
         .map(expand_tilde)
-        .filter(|path| path.is_file())
         .collect()
 }
 
@@ -291,18 +306,32 @@ fn host_lookup_name(hostname: &str, port: u16) -> String {
     }
 }
 
-fn file_has_known_host(path: &Path, lookup: &str) -> bool {
-    if !path.is_file() {
-        return false;
+fn file_has_known_host(path: &Path, lookup: &str) -> Result<bool> {
+    match fs::metadata(path) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound && !path.is_symlink() => {
+            return Ok(false);
+        }
+        Ok(meta) if meta.is_file() => {}
+        _ => {
+            return Err(format!(
+                "Cannot read known_hosts at {}. Check the path and permissions.",
+                path.display()
+            )
+            .into());
+        }
     }
     let mut cmd = Command::new("ssh-keygen");
     cmd.args(["-F", lookup, "-f"]).arg(path);
-    output(cmd, None, 5)
-        .map(|out| !out.trim().is_empty())
-        .unwrap_or(false)
+    lookup_result(cmd, path, 5)
 }
 
-fn known_hosts_contain(paths: &[PathBuf], host: &Host) -> bool {
+fn lookup_result(cmd: Command, path: &Path, seconds: u64) -> Result<bool> {
+    command_output(cmd, None, seconds, true)
+        .map(|out| !out.is_empty())
+        .map_err(|err| format!("Cannot check known_hosts at {} with ssh-keygen. Check permissions and retry. {err}", path.display()).into())
+}
+
+fn known_hosts_contain(paths: &[PathBuf], host: &Host) -> Result<bool> {
     let primary = host_lookup_name(&host.hostname, host.port);
     let key_alias = host
         .host_key_alias
@@ -310,15 +339,19 @@ fn known_hosts_contain(paths: &[PathBuf], host: &Host) -> bool {
         .map(|name| host_lookup_name(name, host.port));
     let alias_lookup = (!host.alias.contains('@') && host.alias != host.hostname)
         .then(|| host_lookup_name(&host.alias, host.port));
-    paths.iter().any(|path| {
-        file_has_known_host(path, &primary)
-            || key_alias
-                .as_deref()
-                .is_some_and(|name| file_has_known_host(path, name))
-            || alias_lookup
-                .as_deref()
-                .is_some_and(|alias| file_has_known_host(path, alias))
-    })
+    let mut found = false;
+    for path in paths {
+        for name in [Some(&primary), key_alias.as_ref(), alias_lookup.as_ref()]
+            .into_iter()
+            .flatten()
+        {
+            if file_has_known_host(path, name)? {
+                found = true;
+                break;
+            }
+        }
+    }
+    Ok(found)
 }
 
 pub fn resolve(target: &str) -> Result<Host> {
@@ -404,12 +437,15 @@ fn ssh(host: &Host, script: &str) -> Result<Command> {
     // Decide locally (zero extra network connections) whether to use the app's
     // verified pin file: only when the user's own known_hosts has no entry for
     // this host yet, so a changed key in OpenSSH always fails closed.
-    let path = pins()?;
+    ssh_with_pin(host, script, &pins()?)
+}
+
+fn ssh_with_pin(host: &Host, script: &str, path: &Path) -> Result<Command> {
     if path.is_file()
-        && !known_hosts_contain(&host.known_hosts, host)
-        && file_has_known_host(&path, &host_lookup_name(&host.hostname, host.port))
+        && !known_hosts_contain(&host.known_hosts, host)?
+        && file_has_known_host(path, &host_lookup_name(&host.hostname, host.port))?
     {
-        return ssh_command(host, script, Some(&path));
+        return ssh_command(host, script, Some(path));
     }
     ssh_command(host, script, None)
 }
@@ -417,7 +453,7 @@ fn ssh(host: &Host, script: &str) -> Result<Command> {
 const PROBE: &str = r#"set -eu
 [ "$(uname -s)" = Linux ] || { echo 'The relay requires Linux.' >&2; exit 1; }
 case "$(uname -m)" in x86_64) arch=amd64;; aarch64|arm64) arch=arm64;; *) echo 'Unsupported server CPU.' >&2; exit 1;; esac
-for tool in bash tar systemctl install getent useradd mktemp; do command -v "$tool" >/dev/null || { echo "Missing server tool: $tool" >&2; exit 1; }; done
+for tool in bash tar systemctl install getent useradd mktemp stat sha256sum; do command -v "$tool" >/dev/null || { echo "Missing server tool: $tool" >&2; exit 1; }; done
 if [ "$(id -u)" = 0 ]; then elevate=''; else sudo -n true || { echo 'Use root or an SSH user with passwordless sudo for automatic setup.' >&2; exit 1; }; elevate='sudo -n'; fi
 $elevate systemctl show-environment >/dev/null
 existing=no
@@ -473,7 +509,7 @@ pub fn check(target: &str) -> Result<Check> {
 pub fn scan(target: &str) -> Result<HostKeys> {
     let host = resolve(target)?;
     // If OpenSSH already has a saved key for this host, never mask a changed key via app pins.
-    if known_hosts_contain(&host.known_hosts, &host) {
+    if known_hosts_contain(&host.known_hosts, &host)? {
         return Err("This host already has a saved SSH key in your OpenSSH known_hosts file. If the server's key changed, verify it with your provider and update OpenSSH's known_hosts entry before retrying.".into());
     }
     let mut scan = Command::new("ssh-keyscan");
@@ -568,6 +604,58 @@ fn archive_file(
     Ok(())
 }
 
+// Stream directly into root-private staging. The expected digest travels in
+// the SSH command, independently of the archive, and is checked before tar.
+const ROOT_INSTALL: &str = r#"set -eu
+umask 077
+work=$(mktemp -d /var/lib/forward-it.XXXXXXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+[ "$(stat -c %u:%g:%a "$work")" = 0:0:700 ] || { echo 'Unsafe staging directory ownership or mode.' >&2; exit 1; }
+cat > "$work/bundle.tar"
+printf '%s  %s\n' "$1" "$work/bundle.tar" | sha256sum -c - >/dev/null
+tar -xf "$work/bundle.tar" -C "$work"
+[ "$(stat -c %u:%g:%a "$work/install-relay.sh")" = 0:0:700 ] || { echo 'Unsafe installer ownership or mode.' >&2; exit 1; }
+existing=no
+if test -e /var/lib/forward-it/relay/frps.json; then existing=yes; fi
+[ "$existing" = "$2" ] || { echo 'Relay configuration changed. Review setup again.' >&2; exit 1; }
+if [ "$3" = upgrade ]; then
+    bash "$work/install-relay.sh" --upgrade
+else
+    bash "$work/install-relay.sh" --config "$work/config"
+fi
+"#;
+
+fn upload_bundle(
+    host: &Host,
+    mut input: File,
+    arch: &str,
+    existing: bool,
+    upgrade: bool,
+) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    use std::io::Seek;
+    input.rewind()?;
+    let mut digest = Sha256::new();
+    std::io::copy(&mut input, &mut digest)?;
+    input.rewind()?;
+    let script = format!(
+        r#"set -eu
+case "$(uname -m)" in x86_64) arch=amd64;; aarch64|arm64) arch=arm64;; *) echo 'Unsupported server CPU.' >&2; exit 1;; esac
+[ "$arch" = {} ] || {{ echo 'Server CPU changed. Review setup again.' >&2; exit 1; }}
+if [ "$(id -u)" = 0 ]; then elevate=''; else elevate='sudo -n'; fi
+exec $elevate sh -c {} sh {:x} {} {}
+"#,
+        quote(arch),
+        quote(ROOT_INSTALL),
+        digest.finalize(),
+        if existing { "yes" } else { "no" },
+        if upgrade { "upgrade" } else { "install" },
+    );
+    output(ssh(host, &script)?, Some(input), 180)?;
+    Ok(())
+}
+
 pub fn install(setup: Setup) -> Result<PathBuf> {
     if setup.check.existing && !setup.replace {
         return Err("Review and approve replacing the existing relay configuration first.".into());
@@ -630,29 +718,13 @@ pub fn install(setup: Setup) -> Result<PathBuf> {
                 0o600,
             )?;
         }
-        let mut input = tar.into_inner()?;
-        use std::io::{Seek, SeekFrom};
-        input.seek(SeekFrom::Start(0))?;
-        let expected = if setup.check.existing { "yes" } else { "no" };
-        let script = format!(
-            r#"set -eu
-umask 077
-case "$(uname -m)" in x86_64) arch=amd64;; aarch64|arm64) arch=arm64;; *) echo 'Unsupported server CPU.' >&2; exit 1;; esac
-[ "$arch" = {} ] || {{ echo 'Server CPU changed. Review setup again.' >&2; exit 1; }}
-work=$(mktemp -d /tmp/forward-it.XXXXXXXXXX)
-trap 'rm -rf "$work"' EXIT HUP INT TERM
-tar -xf - -C "$work"
-if [ "$(id -u)" = 0 ]; then elevate=''; else sudo -n true || {{ echo 'Use root or an SSH user with passwordless sudo for automatic setup.' >&2; exit 1; }}; elevate='sudo -n'; fi
-existing=no
-if $elevate test -e /var/lib/forward-it/relay/frps.json; then existing=yes; fi
-[ "$existing" = {} ] || {{ echo 'Relay configuration changed. Review setup again.' >&2; exit 1; }}
-$elevate bash "$work/install-relay.sh" --config "$work/config"
-"#,
-            quote(&setup.check.arch),
-            quote(expected)
-        );
-        output(ssh(&current_host, &script)?, Some(input), 180)?;
-        Ok(())
+        upload_bundle(
+            &current_host,
+            tar.into_inner()?,
+            &setup.check.arch,
+            setup.check.existing,
+            false,
+        )
     };
     if let Err(err) = run() {
         return Err(format!(
@@ -697,24 +769,7 @@ pub fn upgrade(previous: Check) -> Result<String> {
         include_bytes!("../../packaging/forward-it-relay.service"),
         0o600,
     )?;
-    let mut input = tar.into_inner()?;
-    use std::io::{Seek, SeekFrom};
-    input.seek(SeekFrom::Start(0))?;
-    let script = format!(
-        r#"set -eu
-umask 077
-case "$(uname -m)" in x86_64) arch=amd64;; aarch64|arm64) arch=arm64;; *) echo 'Unsupported server CPU.' >&2; exit 1;; esac
-[ "$arch" = {} ] || {{ echo 'Server CPU changed. Review setup again.' >&2; exit 1; }}
-work=$(mktemp -d /tmp/forward-it.XXXXXXXXXX)
-trap 'rm -rf "$work"' EXIT HUP INT TERM
-tar -xf - -C "$work"
-if [ "$(id -u)" = 0 ]; then elevate=''; else sudo -n true || {{ echo 'Use root or an SSH user with passwordless sudo for automatic setup.' >&2; exit 1; }}; elevate='sudo -n'; fi
-$elevate test -e /var/lib/forward-it/relay/frps.json || {{ echo 'No existing relay configuration found.' >&2; exit 1; }}
-$elevate bash "$work/install-relay.sh" --upgrade
-"#,
-        quote(&previous.arch)
-    );
-    output(ssh(&current_host, &script)?, Some(input), 180)?;
+    upload_bundle(&current_host, tar.into_inner()?, &previous.arch, true, true)?;
     Ok(format!(
         "{}@{} upgraded to v{} (existing keys preserved)",
         current_host.user,
@@ -794,6 +849,75 @@ pub fn terminal_fetch_pairing_command(target: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_known_hosts_is_not_a_miss() {
+        for script in [
+            "echo 'Permission denied' >&2; exit 1",
+            "echo error; exit 1",
+            "exit 2",
+        ] {
+            let mut cmd = Command::new("sh");
+            cmd.args(["-c", script]);
+            assert!(lookup_result(cmd, Path::new("known_hosts"), 5).is_err());
+        }
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "exit 1"]);
+        assert!(!lookup_result(cmd, Path::new("known_hosts"), 5).unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ssh_keygen_timeout_is_not_a_miss() {
+        let mut cmd = Command::new("sleep");
+        cmd.arg("10");
+        let err = lookup_result(cmd, Path::new("known_hosts"), 0).unwrap_err();
+        assert!(err.to_string().contains("timed out"));
+    }
+
+    #[test]
+    fn pin_cannot_override_unreadable_known_hosts() {
+        let dir = tempfile::tempdir().unwrap();
+        let pin = dir.path().join("pins");
+        fs::write(&pin, "prod ssh-ed25519 AAAA\n").unwrap();
+        // A directory is unreadable as a key file even when tests run as root.
+        let host = Host {
+            alias: "prod".into(),
+            hostname: "prod".into(),
+            user: "root".into(),
+            port: 22,
+            host_key_alias: None,
+            known_hosts: parse_known_hosts_line(&dir.path().display().to_string()),
+        };
+        let err = ssh_with_pin(&host, "true", &pin).unwrap_err();
+        assert!(err.to_string().contains("known_hosts"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn staging_rejects_unsafe_metadata_and_incomplete_uploads() {
+        for metadata in ["1000:0:700", "0:1000:700", "0:0:755", "0:0:700"] {
+            let dir = tempfile::tempdir().unwrap();
+            let work = dir.path().join("stage");
+            let script = format!(
+                "mktemp() {{ mkdir \"$STAGE\" && echo \"$STAGE\"; }}\nstat() {{ echo {metadata}; }}\n{ROOT_INSTALL}"
+            );
+            let out = Command::new("sh")
+                .env("STAGE", &work)
+                .args(["-c", &script, "sh", &"0".repeat(64), "no", "install"])
+                .output()
+                .unwrap();
+            assert!(!out.status.success());
+            let err = String::from_utf8_lossy(&out.stderr);
+            if metadata == "0:0:700" {
+                assert!(err.contains("sha256sum"), "{err}");
+            } else {
+                assert!(err.contains("Unsafe staging"), "{err}");
+            }
+            assert!(!work.exists());
+        }
+    }
 
     #[test]
     fn targets_do_not_become_options_or_shell_code() {
@@ -960,6 +1084,9 @@ mod tests {
         check(&host).unwrap(); // The app pin verifies a previously unknown host.
         // A changed key in OpenSSH's own known_hosts must still fail closed even when an app pin exists.
         let bogus_key = reviewed_keys
+            .lines()
+            .find(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
+            .expect("ssh-keyscan must return a host key")
             .split_whitespace()
             .next()
             .unwrap();

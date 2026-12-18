@@ -61,7 +61,7 @@ pub struct UpdatePreferences {
 
 impl Default for UpdatePreferences {
     fn default() -> Self {
-        Self { auto_update: true }
+        Self { auto_update: false }
     }
 }
 
@@ -250,6 +250,17 @@ pub fn save_update_prefs(dir: &Path, prefs: &UpdatePreferences) -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn desktop_updates_require_persisted_opt_in() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("agent");
+    assert!(!load_update_prefs(&dir).auto_update);
+    for auto_update in [true, false] {
+        save_update_prefs(&dir, &UpdatePreferences { auto_update }).unwrap();
+        assert_eq!(load_update_prefs(&dir).auto_update, auto_update);
+    }
+}
+
 pub fn check_update(dir: &Path) -> Result<UpdateCheck> {
     let out = daemon(
         &[
@@ -266,11 +277,13 @@ pub fn check_update(dir: &Path) -> Result<UpdateCheck> {
     Ok(serde_json::from_slice(&out)?)
 }
 
-pub fn download_update(dir: &Path) -> Result<UpdateDownload> {
+pub fn download_update(dir: &Path, version: &str) -> Result<UpdateDownload> {
     let out = daemon(
         &[
             "update".into(),
             "download".into(),
+            "--expected-version".into(),
+            version.into(),
             "--component".into(),
             "desktop".into(),
             "--dir".into(),
@@ -282,7 +295,7 @@ pub fn download_update(dir: &Path) -> Result<UpdateDownload> {
     Ok(serde_json::from_slice(&out)?)
 }
 
-pub fn launch_apply_update(dir: &Path, artifact: &Path) -> Result<()> {
+pub fn launch_apply_update(dir: &Path, download: &UpdateDownload) -> Result<()> {
     let pid = std::process::id().to_string();
     let install_dir = std::env::current_exe()?
         .parent()
@@ -299,7 +312,9 @@ pub fn launch_apply_update(dir: &Path, artifact: &Path) -> Result<()> {
             "--install-dir".into(),
             install_dir.as_os_str().into(),
             "--artifact".into(),
-            artifact.as_os_str().into(),
+            download.artifact_path.clone().into(),
+            "--sha256".into(),
+            download.sha256.clone().into(),
             "--wait-pid".into(),
             pid.into(),
             "--relaunch".into(),
@@ -310,25 +325,25 @@ pub fn launch_apply_update(dir: &Path, artifact: &Path) -> Result<()> {
 }
 
 #[cfg(target_os = "linux")]
-pub fn install_deb_update(artifact: &Path) -> Result<()> {
+pub fn install_deb_update(download: &UpdateDownload) -> Result<()> {
     let out = Command::new("pkexec")
-        .args(["apt-get", "install", "-y"])
-        .arg(artifact)
+        .args([
+            "/opt/forward-it/forwarditd",
+            "update",
+            "apply",
+            "--component",
+            "desktop",
+        ])
+        .arg("--artifact")
+        .arg(&download.artifact_path)
+        .arg("--sha256")
+        .arg(&download.sha256)
         .output()
-        .map_err(|err| {
-            format!(
-                "Could not launch system package installer ({err}). Run: sudo apt install {}",
-                artifact.display()
-            )
-        })?;
+        .map_err(|err| format!("Could not launch system package installer ({err})"))?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
         return Err(if stderr.trim().is_empty() {
-            format!(
-                "Package installation did not complete. Run: sudo apt install {}",
-                artifact.display()
-            )
-            .into()
+            "Package installation did not complete.".into()
         } else {
             stderr.trim().into()
         });
@@ -337,7 +352,7 @@ pub fn install_deb_update(artifact: &Path) -> Result<()> {
 }
 
 #[cfg(not(target_os = "linux"))]
-pub fn install_deb_update(_artifact: &Path) -> Result<()> {
+pub fn install_deb_update(_download: &UpdateDownload) -> Result<()> {
     Err("Package updates are only used on Debian/Ubuntu Linux.".into())
 }
 

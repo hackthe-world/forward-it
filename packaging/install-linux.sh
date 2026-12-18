@@ -8,6 +8,7 @@ uninstall=false
 user_install=false
 headless_only_option=false
 headless_args=()
+update_args=()
 
 usage() {
   cat <<'HELP'
@@ -28,9 +29,10 @@ Headless options:
   --tcp PUBLIC=IP:PORT         Add a TCP port mapping; repeat for more ports
   --udp PUBLIC=IP:PORT         Add a UDP port mapping; repeat for more ports
   --both PUBLIC=IP:PORT        Forward the same public port over TCP and UDP
-  --no-auto-update             Skip enabling the daily auto-update timer
 
 Other:
+  --auto-update                Enable automatic updates (headless or per-user)
+  --no-auto-update             Keep manual updates (default)
   --uninstall                  Remove the installed client while preserving settings
   --help, -h                   Show this help
 
@@ -52,7 +54,7 @@ while (( $# )); do
       mode=headless; shift ;;
     --user) user_install=true; shift ;;
     --uninstall) uninstall=true; headless_args+=(--uninstall); shift ;;
-    --no-auto-update) headless_only_option=true; headless_args+=(--no-auto-update); shift ;;
+    --auto-update|--no-auto-update) update_args+=("$1"); headless_args+=("$1"); shift ;;
     --pairing|--forwards|--name|--tcp|--udp|--both)
       (( $# >= 2 )) || { usage >&2; exit 1; }
       headless_only_option=true
@@ -171,7 +173,7 @@ install_desktop() {
   fi
 
   if [[ "$user_install" == true ]]; then
-    bash "$payload/install.sh"
+    bash "$payload/install.sh" "${update_args[@]}"
     return 0
   fi
 
@@ -185,7 +187,7 @@ install_desktop() {
     echo 'System desktop installation is supported on Debian/Ubuntu with apt. Run as your desktop user with --user to install per-user.' >&2
     exit 1
   fi
-  bash "$payload/install.sh"
+  bash "$payload/install.sh" "${update_args[@]}"
 }
 
 if [[ "$mode" == desktop ]]; then

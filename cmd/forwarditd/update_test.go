@@ -185,6 +185,7 @@ func TestUpdateCheckDownloadVerifyAndRedirectTokenStripping(t *testing.T) {
 		t.Fatalf("unexpected check result: %+v", check)
 	}
 
+	opts.authorized = true
 	dl, err := downloadVerifiedUpdate(context.Background(), opts)
 	if err != nil {
 		t.Fatalf("downloadVerifiedUpdate failed: %v", err)

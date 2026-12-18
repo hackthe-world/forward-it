@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+auto_update=false
+for option in "$@"; do
+  case "$option" in
+    --auto-update) auto_update=true ;;
+    --no-auto-update) auto_update=false ;;
+    *) echo "Unknown option: $option" >&2; exit 1 ;;
+  esac
+done
+
 payload="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 data_root="${XDG_DATA_HOME:-$HOME/.local/share}"
 config_root="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -107,7 +116,10 @@ NoNewPrivileges=yes
 WantedBy=default.target
 UNIT
 mv -f "$unit.new" "$unit"
-cat > "$update_service.new" <<UNIT
+if [[ "$auto_update" == true ]]; then
+  mkdir -p "$state_root/forward-it"
+  printf '%s\n' '{"autoUpdate":true}' > "$state_root/forward-it/update-settings.json"
+  cat > "$update_service.new" <<UNIT
 [Unit]
 Description=Update Forward It desktop installation
 Wants=network-online.target
@@ -115,11 +127,11 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=$(systemd_quote "$install_root/forwarditd") update apply --component desktop
+ExecStart=$(systemd_quote "$install_root/forwarditd") update apply --scheduled --component desktop --dir $(systemd_quote "$state_root/forward-it/agent")
 TimeoutStartSec=5min
 UNIT
-mv -f "$update_service.new" "$update_service"
-cat > "$update_timer.new" <<'UNIT'
+  mv -f "$update_service.new" "$update_service"
+  cat > "$update_timer.new" <<'UNIT'
 [Unit]
 Description=Check for Forward It desktop updates
 
@@ -132,9 +144,12 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 UNIT
-mv -f "$update_timer.new" "$update_timer"
+  mv -f "$update_timer.new" "$update_timer"
+fi
 systemctl --user daemon-reload
-systemctl --user enable --now forward-it-desktop-update.timer
+if [[ "$auto_update" == true ]]; then
+  systemctl --user enable --now forward-it-desktop-update.timer
+fi
 if [[ -f "$state_root/forward-it/agent/agent.json" ]]; then
   systemctl --user enable forward-it-agent.service
   systemctl --user restart forward-it-agent.service
