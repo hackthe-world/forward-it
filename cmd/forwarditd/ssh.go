@@ -48,6 +48,14 @@ func readIdentity(path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, 65536))
 }
 
+func parseIdentity(data []byte) (ssh.Signer, error) {
+	signer, err := ssh.ParsePrivateKey(data)
+	if err != nil {
+		return nil, errors.New("expected an unencrypted SSH private key; use an agent for encrypted keys")
+	}
+	return signer, nil
+}
+
 func manageKey(action, path, source string, out io.Writer) error {
 	var data []byte
 	var err error
@@ -70,9 +78,9 @@ func manageKey(action, path, source string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	signer, err := ssh.ParsePrivateKey(data)
+	signer, err := parseIdentity(data)
 	if err != nil {
-		return errors.New("expected an unencrypted SSH private key; use an agent for encrypted keys")
+		return err
 	}
 	if action != "public" {
 		// Publish a complete file without replacing an existing identity.
@@ -179,8 +187,10 @@ func runSSH(args []string, in io.Reader, out, stderr io.Writer) error {
 	}
 	pins := filepath.Join(*dir, "ssh-known-hosts")
 	paths := []string{filepath.Join(home, ".ssh", "known_hosts"), filepath.Join(home, ".ssh", "known_hosts2"), pins}
-	if base := os.Getenv("ProgramData"); filepath.Separator == '\\' {
-		paths = append(paths, filepath.Join(base, "ssh", "ssh_known_hosts"))
+	if filepath.Separator == '\\' {
+		if base := os.Getenv("ProgramData"); base != "" {
+			paths = append(paths, filepath.Join(base, "ssh", "ssh_known_hosts"))
+		}
 	} else {
 		paths = append(paths, "/etc/ssh/ssh_known_hosts", "/etc/ssh/ssh_known_hosts2")
 	}
@@ -221,7 +231,7 @@ func runSSH(args []string, in io.Reader, out, stderr io.Writer) error {
 			if err != nil {
 				return err
 			}
-			signer, err := ssh.ParsePrivateKey(data)
+			signer, err := parseIdentity(data)
 			if err != nil {
 				return err
 			}

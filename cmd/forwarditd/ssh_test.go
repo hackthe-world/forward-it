@@ -6,9 +6,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"golang.org/x/crypto/ssh"
-	sshagent "golang.org/x/crypto/ssh/agent"
-	"golang.org/x/crypto/ssh/knownhosts"
 	"io"
 	"net"
 	"os"
@@ -18,6 +15,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/ssh"
+	sshagent "golang.org/x/crypto/ssh/agent"
+	"golang.org/x/crypto/ssh/knownhosts"
 )
 
 func testSSHServer(t *testing.T, allowed ssh.PublicKey, stage string) (string, ssh.PublicKey) {
@@ -93,6 +94,8 @@ func testSSHServer(t *testing.T, allowed ssh.PublicKey, stage string) (string, s
 func TestBuiltinSSH(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+	t.Setenv("ProgramData", dir)
 	var out, stderr bytes.Buffer
 	call := func(action string, opts ...string) error {
 		out.Reset()
@@ -119,7 +122,7 @@ func TestBuiltinSSH(t *testing.T) {
 	path := filepath.Join(dir, "ssh-key")
 	info, e := os.Stat(path)
 	must(e)
-	if info.Mode().Perm() != 0600 {
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
 		t.Fatal(info.Mode())
 	}
 	must(call("import", "-dir", filepath.Join(dir, "copy"), "-identity", path))

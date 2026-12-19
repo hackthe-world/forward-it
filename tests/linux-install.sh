@@ -23,9 +23,16 @@ unit="$XDG_CONFIG_HOME/systemd/user/forward-it-agent.service"
 update_timer="$XDG_CONFIG_HOME/systemd/user/forward-it-desktop-update.timer"
 update_service="$XDG_CONFIG_HOME/systemd/user/forward-it-desktop-update.service"
 test -f "$unit"
+test ! -e "$update_timer"
+test ! -e "$update_service"
+grep -q 'spaces%%' "$unit"
+if grep -q 'enable --now forward-it-desktop-update.timer' "$FORWARD_IT_TEST_LOG"; then
+  echo 'Default install enabled automatic updates.' >&2
+  exit 1
+fi
+bash "$payload/install.sh" --auto-update
 test -f "$update_timer"
 test -f "$update_service"
-grep -q 'spaces%%' "$unit"
 grep -q 'enable --now forward-it-desktop-update.timer' "$FORWARD_IT_TEST_LOG"
 mkdir -p "$XDG_STATE_HOME/forward-it/agent"
 printf '{}\n' > "$XDG_STATE_HOME/forward-it/agent/agent.json"
