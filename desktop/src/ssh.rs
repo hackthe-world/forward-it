@@ -858,8 +858,35 @@ fn local_shell_quote(value: &str) -> String {
     quote(value)
 }
 
+fn terminal_options(settings: &Settings, port_flag: &str) -> String {
+    if settings.system {
+        return String::new();
+    }
+    let mut options = if settings.port != 22 {
+        format!(" {port_flag} {}", settings.port)
+    } else {
+        String::new()
+    };
+    let identity = match settings.auth {
+        Auth::App => ssh_settings::state().ok().map(|dir| dir.join("ssh-key")),
+        Auth::File if !settings.identity.as_os_str().is_empty() => Some(settings.identity.clone()),
+        _ => None,
+    };
+    if let Some(path) = identity {
+        options.push_str(" -i ");
+        options.push_str(&local_shell_quote(&path.to_string_lossy()));
+    }
+    options
+}
+
 /// Builds a copyable single-line `ssh -t` command the user can run in their own terminal.
-pub fn terminal_install_command(target: &str, host: &str, tunnel: &str, ports: &str) -> String {
+pub fn terminal_install_command(
+    target: &str,
+    host: &str,
+    tunnel: &str,
+    ports: &str,
+    settings: &Settings,
+) -> String {
     let target = if target.trim().is_empty() {
         "root@relay.example.com"
     } else {
@@ -889,14 +916,15 @@ pub fn terminal_install_command(target: &str, host: &str, tunnel: &str, ports: &
         quote(ports)
     );
     format!(
-        "ssh -t -- {} {}",
+        "ssh -t{} -- {} {}",
+        terminal_options(settings, "-p"),
         local_shell_quote(target),
         local_shell_quote(&remote)
     )
 }
 
 /// Builds a copyable command to fetch `~/pairing.json` from the VPS and delete the temporary copy.
-pub fn terminal_fetch_pairing_command(target: &str) -> String {
+pub fn terminal_fetch_pairing_command(target: &str, settings: &Settings) -> String {
     let target = if target.trim().is_empty() {
         "root@relay.example.com"
     } else {
@@ -904,15 +932,17 @@ pub fn terminal_fetch_pairing_command(target: &str) -> String {
     };
     let quoted_target = local_shell_quote(target);
     let source = local_shell_quote(&format!("{target}:pairing.json"));
+    let scp = terminal_options(settings, "-P");
+    let ssh = terminal_options(settings, "-p");
     #[cfg(windows)]
     {
         format!(
-            "scp -- {source} ./pairing.json; if ($?) {{ ssh -- {quoted_target} 'rm -f ~/pairing.json' }}"
+            "scp{scp} -- {source} ./pairing.json; if ($?) {{ ssh{ssh} -- {quoted_target} 'rm -f ~/pairing.json' }}"
         )
     }
     #[cfg(not(windows))]
     {
-        format!("scp -- {source} ./pairing.json && ssh -- {quoted_target} 'rm -f ~/pairing.json'")
+        format!("scp{scp} -- {source} ./pairing.json && ssh{ssh} -- {quoted_target} 'rm -f ~/pairing.json'")
     }
 }
 
@@ -1172,8 +1202,17 @@ mod tests {
 
     #[test]
     fn terminal_install_command_builds_copyable_ssh_invocation() {
-        let cmd =
-            terminal_install_command("user@147.5.113.21", "147.5.113.21", "7000", "20000-20100");
+        let system = Settings {
+            system: true,
+            ..Default::default()
+        };
+        let cmd = terminal_install_command(
+            "user@147.5.113.21",
+            "147.5.113.21",
+            "7000",
+            "20000-20100",
+            &system,
+        );
         assert!(cmd.starts_with("ssh -t -- "));
         assert!(cmd.contains("user@147.5.113.21"));
         assert!(cmd.contains("Forward-It-Relay.sh"));
@@ -1181,10 +1220,22 @@ mod tests {
         assert!(cmd.contains("20000-20100"));
         assert!(cmd.contains("~/pairing.json"));
 
-        let fetch = terminal_fetch_pairing_command("user@147.5.113.21");
+        let fetch = terminal_fetch_pairing_command("user@147.5.113.21", &system);
         assert!(fetch.starts_with("scp -- "));
         assert!(fetch.contains("user@147.5.113.21:pairing.json"));
         assert!(fetch.contains("rm -f ~/pairing.json"));
+
+        let builtin = Settings {
+            port: 2222,
+            auth: Auth::File,
+            identity: "private key".into(),
+            ..Default::default()
+        };
+        let cmd = terminal_install_command("user@relay", "relay", "7000", "20000-20100", &builtin);
+        assert!(cmd.starts_with("ssh -t -p 2222 -i 'private key' -- "));
+        let fetch = terminal_fetch_pairing_command("user@relay", &builtin);
+        assert!(fetch.starts_with("scp -P 2222 -i 'private key' -- "));
+        assert!(fetch.contains("ssh -p 2222 -i 'private key' -- "));
     }
 
     #[test]

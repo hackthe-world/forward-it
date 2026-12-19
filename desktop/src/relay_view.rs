@@ -511,8 +511,10 @@ impl Desktop {
                         relay_host,
                         self.relay_port.trim(),
                         self.relay_ports.trim(),
+                        &self.ssh.settings,
                     );
-                    let fetch_cmd = ssh::terminal_fetch_pairing_command(ssh_target);
+                    let fetch_cmd =
+                        ssh::terminal_fetch_pairing_command(ssh_target, &self.ssh.settings);
 
                     ui.label(theme::text_medium(
                         "Run ssh directly in your terminal",

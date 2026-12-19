@@ -31,7 +31,7 @@ impl Default for Settings {
         }
     }
 }
-fn state() -> Result<PathBuf> {
+pub fn state() -> Result<PathBuf> {
     Ok(backend::agent_dir()?
         .parent()
         .ok_or("Missing state directory")?
