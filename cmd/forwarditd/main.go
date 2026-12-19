@@ -16,6 +16,9 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "ssh" {
+		os.Exit(sshMain(os.Args[2:]))
+	}
 	if handled, err := platformService(os.Args[1:]); handled {
 		if err != nil {
 			log.Print(err)
