@@ -49,6 +49,9 @@ func checkRelay(dir string) error {
 	if err != nil {
 		return fmt.Errorf("load relay certificate and matching private key: %w", err)
 	}
+	if err := requireRelayCertificate(cert.Leaf); err != nil {
+		return err
+	}
 	roots := x509.NewCertPool()
 	roots.AddCert(cert.Leaf)
 	if _, err := cert.Leaf.Verify(x509.VerifyOptions{Roots: roots}); err != nil {

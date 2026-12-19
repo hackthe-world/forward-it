@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -184,13 +185,32 @@ func TestPairingRejectsClassicalRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := pairing{Host: "relay.example.com", TunnelPort: 7000, Ports: portRange{20000, 20100}, Token: strings.Repeat("a", 64)}
-	cert, _, err := certificateForKey(p.Host, pub, key)
+	cert, certKey, err := certificateForKey(p.Host, pub, key)
 	if err != nil {
 		t.Fatal(err)
 	}
 	p.Certificate = string(cert)
 	if err := p.validate(); err == nil || !strings.Contains(err.Error(), "re-pair") {
 		t.Fatalf("expected re-pair guidance, got %v", err)
+	}
+	if err := requireDualStack(); err != nil {
+		t.Skipf("relay validation requires dual-stack sockets: %v", err)
+	}
+	dir := filepath.Join(t.TempDir(), "relay")
+	if err := initRelay(dir, p.Host, "::", p.TunnelPort, "20000-20100"); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkRelay(dir); err != nil {
+		t.Fatalf("generated relay configuration was rejected: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, certFile), cert, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, keyFile), certKey, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkRelay(dir); err == nil || !strings.Contains(err.Error(), "re-pair") {
+		t.Fatalf("expected relay validation to reject the classical key, got %v", err)
 	}
 }
 
