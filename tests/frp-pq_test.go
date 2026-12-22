@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func TestForwardItRequiresHybridPQ(t *testing.T) {
+func TestForwardItRequiresPurePQ(t *testing.T) {
 	t.Setenv("GODEBUG", "tlsmlkem=0,tlssecpmlkem=0")
 	serverConfig, err := NewServerTLSConfig("", "", "")
 	if err != nil {
@@ -23,7 +23,7 @@ func TestForwardItRequiresHybridPQ(t *testing.T) {
 		name                             string
 		classicalClient, classicalServer bool
 	}{
-		{"hybrid succeeds even when defaults disable ML-KEM", false, false},
+		{"pure PQ succeeds even when defaults disable ML-KEM", false, false},
 		{"classical client rejected", true, false},
 		{"classical server rejected", false, true},
 	} {
@@ -57,7 +57,7 @@ func TestForwardItRequiresHybridPQ(t *testing.T) {
 			}
 			for _, conn := range []*tls.Conn{server, client} {
 				state := conn.ConnectionState()
-				if state.Version != tls.VersionTLS13 || state.CurveID != tls.X25519MLKEM768 {
+				if state.Version != tls.VersionTLS13 || state.CurveID != tls.MLKEM1024 {
 					t.Fatalf("unexpected TLS state: version=%x curve=%v", state.Version, state.CurveID)
 				}
 			}

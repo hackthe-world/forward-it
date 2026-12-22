@@ -1,12 +1,14 @@
 package main
 
 import (
+	"crypto/ed25519"
 	"crypto/mldsa"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -112,7 +114,7 @@ func TestLocalManagementAuthentication(t *testing.T) {
 }
 
 func TestRelayCertificateUsesMLDSA65(t *testing.T) {
-	certPEM, keyPEM, err := newRelayCertificate("relay.example.com")
+	certPEM, keyPEM, err := newCertificate("relay.example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,5 +176,76 @@ func TestPairingUpdatePreservesForwards(t *testing.T) {
 	}
 	if active.Relay.Ports.Start != 20000 {
 		t.Fatal("failed update changed relay settings")
+	}
+}
+
+func TestPairingRejectsClassicalRelay(t *testing.T) {
+	pub, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := pairing{Host: "relay.example.com", TunnelPort: 7000, Ports: portRange{20000, 20100}, Token: strings.Repeat("a", 64)}
+	cert, certKey, err := certificateForKey(p.Host, pub, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Certificate = string(cert)
+	if err := p.validate(); err == nil || !strings.Contains(err.Error(), "re-pair") {
+		t.Fatalf("expected re-pair guidance, got %v", err)
+	}
+	if err := requireDualStack(); err != nil {
+		t.Skipf("relay validation requires dual-stack sockets: %v", err)
+	}
+	dir := filepath.Join(t.TempDir(), "relay")
+	if err := initRelay(dir, p.Host, "::", p.TunnelPort, "20000-20100"); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkRelay(dir); err != nil {
+		t.Fatalf("generated relay configuration was rejected: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, certFile), cert, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, keyFile), certKey, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkRelay(dir); err == nil || !strings.Contains(err.Error(), "re-pair") {
+		t.Fatalf("expected relay validation to reject the classical key, got %v", err)
+	}
+}
+
+func TestControlTLS(t *testing.T) {
+	pem, key, err := newCertificate("127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := tls.X509KeyPair(pem, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := httptest.NewUnstartedServer(http.NotFoundHandler())
+	s.TLS = controlServerTLS(cert)
+	s.StartTLS()
+	defer s.Close()
+	roots := x509.NewCertPool()
+	roots.AddCert(cert.Leaf)
+	config := controlClientTLS(roots)
+	conn, err := tls.Dial("tcp", s.Listener.Addr().String(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	state := conn.ConnectionState()
+	if state.Version != tls.VersionTLS13 || state.CurveID != tls.MLKEM1024 || state.PeerCertificates[0].SignatureAlgorithm != x509.MLDSA65 {
+		t.Fatal("expected TLS 1.3 with ML-KEM-1024 and ML-DSA-65")
+	}
+	for _, version := range []uint16{tls.VersionTLS12, tls.VersionTLS13} {
+		classical := config.Clone()
+		classical.MinVersion, classical.MaxVersion = version, version
+		classical.CurvePreferences = []tls.CurveID{tls.X25519}
+		if c, err := tls.Dial("tcp", s.Listener.Addr().String(), classical); err == nil {
+			c.Close()
+			t.Errorf("accepted classical client with %s", tls.VersionName(version))
+		}
 	}
 }

@@ -2,8 +2,6 @@ package main
 
 import (
 	"crypto"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/x509"
@@ -140,11 +138,22 @@ func (p pairing) validate() error {
 	if err != nil {
 		return fmt.Errorf("parse relay certificate: %w", err)
 	}
+	if err := requireRelayCertificate(cert); err != nil {
+		return err
+	}
 	roots := x509.NewCertPool()
 	roots.AddCert(cert)
 	_, err = cert.Verify(x509.VerifyOptions{DNSName: p.Host, Roots: roots})
 	if err != nil {
 		return fmt.Errorf("verify relay certificate: %w", err)
+	}
+	return nil
+}
+
+func requireRelayCertificate(cert *x509.Certificate) error {
+	key, ok := cert.PublicKey.(*mldsa.PublicKey)
+	if !ok || key.Parameters() != mldsa.MLDSA65() || cert.SignatureAlgorithm != x509.MLDSA65 {
+		return errors.New("this relay requires an ML-DSA-65 certificate. Re-run relay setup to generate a new certificate and re-pair")
 	}
 	return nil
 }
@@ -202,14 +211,6 @@ func randomCredential() (string, error) {
 }
 
 func newCertificate(host string) ([]byte, []byte, error) {
-	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return nil, nil, err
-	}
-	return certificateForKey(host, &private.PublicKey, private)
-}
-
-func newRelayCertificate(host string) ([]byte, []byte, error) {
 	private, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		return nil, nil, err

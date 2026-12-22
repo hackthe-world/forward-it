@@ -199,6 +199,7 @@ sudo firewall-cmd --reload</code></pre>
 
           <li id="step-pair" class="d-step">
             <h3><span class="d-n" aria-hidden="true">4</span>Pair this machine with the relay</h3>
+            <p><strong>Upgrading an existing relay?</strong> Update the relay and agents together. Older hybrid-only versions cannot connect. The tunnel and local desktop control channel require TLS 1.3 with pure post-quantum ML-KEM-1024 key exchange and ML-DSA-65 signatures. Agents reject classical certificates such as Ed25519. Re-run relay setup to replace a classical certificate and re-pair each agent.</p>
             <p>Automatic SSH setup already paired this desktop. Continue to step 5. For a manual install or another machine, use the private pairing file.</p>
             <p>On Windows or Linux, open <strong>Overview</strong>, select <strong>Import pairing file…</strong> and choose <code>pairing.json</code>. The app starts the background agent and sets it to start again at sign-in.</p>
             <p>Overview should read <samp>Service running · tunnel engine ready</samp> and list the relay's port range. If the service stays stopped, select <strong>Start service</strong>.</p>

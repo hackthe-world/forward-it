@@ -7,7 +7,7 @@
 -	base := &tls.Config{}
 +	base := &tls.Config{
 +        MinVersion: tls.VersionTLS13,
-+        CurvePreferences: []tls.CurveID{tls.X25519MLKEM768},
++        CurvePreferences: []tls.CurveID{tls.MLKEM1024},
 +    }
  
  	if certPath == "" || keyPath == "" {
@@ -19,8 +19,26 @@
 -	base := &tls.Config{}
 +	base := &tls.Config{
 +        MinVersion: tls.VersionTLS13,
-+        CurvePreferences: []tls.CurveID{tls.X25519MLKEM768},
++        CurvePreferences: []tls.CurveID{tls.MLKEM1024},
 +    }
  
  	if certPath != "" && keyPath != "" {
  		cert, err := newCustomTLSKeyPair(certPath, keyPath)
+--- a/go.mod
++++ b/go.mod
+@@ -3,3 +3,3 @@
+-go 1.26.0
++go 1.27.0
+ 
+ require (
+--- a/pkg/transport/tls_test.go
++++ b/pkg/transport/tls_test.go
+@@ -189,3 +189,7 @@
+-			ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{server.cert}})
++			ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
++				Certificates:     []tls.Certificate{server.cert},
++				MinVersion:       tls.VersionTLS13,
++				CurvePreferences: []tls.CurveID{tls.MLKEM1024},
++			})
+ 			require.NoError(t, err)
+ 			t.Cleanup(func() { _ = ln.Close() })

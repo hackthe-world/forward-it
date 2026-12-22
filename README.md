@@ -70,7 +70,11 @@ For a full release, update the version in the Rust manifest and lockfile and the
 
 The desktop controls the agent through a loopback-only HTTPS API with a pinned certificate and a fresh 256-bit control token on each service start. Both live in the private agent state directory. Requests with browser origins, incorrect Host headers or missing credentials are rejected. Previous account-linked configurations migrate on service startup, preserving the relay and all forwarding rules while dropping retired account fields.
 
-The tunnel binaries are built from checksum-pinned frp v0.72.0 source with `packaging/frp-pq.patch`. Both ends require TLS 1.3 and X25519MLKEM768 hybrid key exchange. Classical-only peers fail the handshake. Go 1.27.5 is pinned for tunnel builds. New relay exports use ML-DSA-65 certificates for post-quantum authentication. Existing Ed25519 relay certificates remain usable with enforced hybrid key exchange. Export and deploy a new relay configuration, then re-pair the agents, to replace an existing certificate.
+The tunnel and the local desktop-to-agent control channel require TLS 1.3 with pure post-quantum ML-KEM-1024 key exchange and ML-DSA-65 server signatures. Tunnel binaries use checksum-pinned frp v0.72.0, `packaging/frp-pq.patch` and Go 1.27.5.
+
+Upgrade the relay and all agents together. Older hybrid-only binaries cannot connect to the new ones. Agents reject classical relay certificates, including Ed25519. Re-run relay setup to generate and deploy a new certificate, then re-pair every agent.
+
+GitHub update requests and release downloads require TLS 1.3 with Go’s default key exchange groups. GitHub may negotiate a classical group. SHA-256 verification still applies to downloaded artifacts.
 
 Keep the relay and desktop up to date. Use the app’s SSH setup or run `Forward-It-Relay.sh` on the VPS. The app creates the certificate, token, configuration and private pairing data locally, and can install the server and pair this machine in one guided flow. Configure the VPS and provider firewalls as described at https://forward-it.hackthe.world/setup/.
 

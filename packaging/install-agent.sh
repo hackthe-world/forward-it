@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Forward It headless client, invoked through Forward-It-Linux.sh --headless.
-# frpc: frp 0.72.0 with mandatory hybrid ML-KEM TLS; see installed LICENSE-frp.
+# frpc: frp 0.72.0 with mandatory ML-KEM-1024 TLS; see installed LICENSE-frp.
 set -euo pipefail
 
 pairing=""
